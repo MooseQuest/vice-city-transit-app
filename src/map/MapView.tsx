@@ -77,18 +77,25 @@ class MapController {
   focusLayer = L.layerGroup();
   unsub: () => void;
   last: Partial<UiState> = {};
+  /** set once the rider pans, zooms or taps the map */
+  userMoved = false;
+  lastFit: 'initial' | 'selection' = 'initial';
+  /** view size and zoom the pan limit was last sized for */
+  panKey = '';
+  /** true while a resize refit runs, so the pan limit waits for the new view */
+  refitting = false;
 
   constructor(host: HTMLElement) {
     const map = L.map(host, {
       crs: L.CRS.Simple,
-      minZoom: -1.5,
+      minZoom: -2,
       maxZoom: 4,
       zoomSnap: 0.25,
       zoomDelta: 0.5,
       wheelPxPerZoomLevel: 90,
       attributionControl: false,
       zoomControl: false,
-      maxBounds: L.latLngBounds([150, -250], [-1170, 1090]),
+      // maxBounds is set by updatePanLimit(), sized to the view
       maxBoundsViscosity: 0.8,
       preferCanvas: false,
     });
@@ -107,20 +114,55 @@ class MapController {
     this.fitInitial();
 
     map.on('zoomend', () => this.onZoom());
+    map.on('zoomend moveend', () => this.updatePanLimit());
     map.on('click', (e: L.LeafletMouseEvent) => this.onClick(e));
     map.on('contextmenu', (e: L.LeafletMouseEvent) => this.onContext(e));
     this.onZoom();
     this.unsub = ui.subscribe(() => this.sync());
     this.sync(true);
     // the panel can resize the map container; recover if the view ever became invalid
-    const ro = new ResizeObserver(() => {
+    // Until the rider moves the map, keep the current framing as the container
+    // resizes (iOS Safari settles its toolbars after load). Afterwards, just resize.
+    for (const ev of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) {
+      host.addEventListener(ev, () => (this.userMoved = true), { passive: true });
+    }
+    const refit = () => {
+      if (!this.hasSize() || (this.userMoved && this.viewValid())) return;
+      if (this.lastFit === 'selection' && this.viewValid()) this.fit(false);
+      else this.fitInitial();
+    };
+    // Safari animates the sheet's percentage height after a viewport change, and
+    // can start that animation a frame or two late, so the sheet is watched too:
+    // for a moment after the map resizes, the framing follows the sheet until it
+    // stops moving.
+    const panel = document.querySelector('.panel');
+    let settleUntil = 0;
+    let settleTimer = 0;
+    const ro = new ResizeObserver((entries) => {
       if (!this.hasSize()) return;
-      map.invalidateSize();
-      if (!this.viewValid()) this.fitInitial();
+      const moved = this.userMoved && this.viewValid();
+      if (!entries.some((e) => e.target === host)) {
+        if (!moved && performance.now() < settleUntil) {
+          window.clearTimeout(settleTimer);
+          settleTimer = window.setTimeout(refit, 120);
+        }
+        return;
+      }
+      if (moved) {
+        map.invalidateSize();
+        this.updatePanLimit();
+        return;
+      }
+      this.refitting = true;
+      map.invalidateSize({ pan: false });
+      this.refitting = false;
+      settleUntil = performance.now() + 1500;
+      refit();
     });
     ro.observe(host);
+    if (panel) ro.observe(panel);
     const prevUnsub = this.unsub;
-    this.unsub = () => { prevUnsub(); ro.disconnect(); };
+    this.unsub = () => { prevUnsub(); ro.disconnect(); window.clearTimeout(settleTimer); };
   }
 
   destroy() {
@@ -142,18 +184,58 @@ class MapController {
     }
   }
 
-  /** Frame the whole city, leaving room for the panel. Never runs on a 0x0 container. */
-  fitInitial() {
-    const host = this.map.getContainer();
-    if (!this.hasSize()) return;
-    const wide = host.clientWidth >= 900;
-    const bounds = L.latLngBounds(ll([30, 60]), ll([820, 880]));
-    const padTL: L.PointTuple = wide ? [420, 10] : [10, 10];
-    const padBR: L.PointTuple = wide ? [10, 10] : [10, Math.round(host.clientHeight * 0.38)];
+  /**
+   * Padding that keeps a framed area clear of the panel: the side card on
+   * desktop, the bottom sheet on phones. Measured, so it follows the sheet.
+   */
+  framePadding(margin: number): { paddingTopLeft: L.PointTuple; paddingBottomRight: L.PointTuple } {
+    const host = this.map.getContainer().getBoundingClientRect();
+    const panel = document.querySelector('.panel')?.getBoundingClientRect();
+    let tl: L.PointTuple = [margin, margin];
+    let br: L.PointTuple = [margin, margin];
+    if (panel && panel.width > 0 && panel.height > 0) {
+      if (panel.width >= host.width * 0.9) br = [margin, Math.max(margin, Math.round(host.bottom - panel.top) + margin)];
+      else tl = [Math.max(margin, Math.round(panel.right - host.left) + margin), margin];
+    }
     // padding larger than the window would make Leaflet compute a negative scale
-    const roomy = host.clientWidth - padTL[0] - padBR[0] > 80 && host.clientHeight - padTL[1] - padBR[1] > 80;
-    this.map.fitBounds(bounds, roomy ? { paddingTopLeft: padTL, paddingBottomRight: padBR } : {});
-    if (!this.viewValid()) this.map.setView(ll([440, 470]), 0);
+    if (host.width - tl[0] - br[0] < 80) { tl = [margin, tl[1]]; br = [margin, br[1]]; }
+    if (host.height - tl[1] - br[1] < 80) { tl = [tl[0], margin]; br = [br[0], margin]; }
+    return { paddingTopLeft: tl, paddingBottomRight: br };
+  }
+
+  /**
+   * Keep the view's center over the poster. The limit grows with the view, so
+   * the rider can bring any corner of the map into the clear area beside the
+   * panel, and a fit is never pushed off-center: a fixed maxBounds smaller than
+   * the view made Leaflet center those bounds instead, which hid the south of
+   * the network behind the phone sheet.
+   */
+  updatePanLimit() {
+    if (this.refitting || !this.hasSize() || !this.viewValid()) return;
+    const s = this.map.getSize();
+    const z = this.map.getZoom();
+    const key = `${s.x}x${s.y}@${z}`;
+    if (key === this.panKey && this.map.options.maxBounds) return;
+    this.panKey = key;
+    const half = 2 ** -z / 2; // poster units per px, halved
+    const [[x0, y0], [x1, y1]] = PAN_AREA;
+    this.map.setMaxBounds(L.latLngBounds(ll([x0 - s.x * half, y0 - s.y * half]), ll([x1 + s.x * half, y1 + s.y * half])));
+  }
+
+  /** Lift the pan limit for a fit; Leaflet would clamp to bounds sized for the old zoom. */
+  freePan() {
+    this.map.setMaxBounds(null);
+    this.panKey = '';
+  }
+
+  /** Frame the whole network in the visible part of the map. Never runs on a 0x0 container. */
+  fitInitial() {
+    if (!this.hasSize()) return;
+    this.lastFit = 'initial';
+    this.freePan();
+    this.map.fitBounds(L.latLngBounds(INITIAL_VIEW.map(ll)), { ...this.framePadding(12), animate: false });
+    if (!this.viewValid()) this.map.setView(ll([400, 500]), 0, { animate: false });
+    this.updatePanLimit();
   }
 
   // ------------------------------------------------------------------ base
@@ -414,7 +496,7 @@ class MapController {
     }
   }
 
-  fit() {
+  fit(animate = true) {
     const s = ui.get();
     const pts: Pt[] = [];
     const itin = s.selected != null ? s.results[s.selected] : null;
@@ -426,15 +508,29 @@ class MapController {
     }
     if (!pts.length || !this.hasSize()) return;
     const b = L.latLngBounds(pts.map(ll));
-    const wide = window.innerWidth >= 900;
-    this.map.flyToBounds(b, {
-      paddingTopLeft: wide ? [440, 60] : [30, 80],
-      paddingBottomRight: wide ? [60, 60] : [30, Math.round(window.innerHeight * 0.45)],
-      maxZoom: 2.5,
-      duration: 0.6,
-    });
+    this.lastFit = 'selection';
+    this.userMoved = false;
+    const opts = { ...this.framePadding(40), maxZoom: 2.5 };
+    this.freePan(); // restored on zoomend, once the flight lands
+    if (animate) this.map.flyToBounds(b, { ...opts, duration: 0.6 });
+    else {
+      this.map.fitBounds(b, { ...opts, animate: false });
+      this.updatePanLimit();
+    }
   }
 }
+
+/** The view's center may roam this far: the poster plus a margin of sea and land. */
+const PAN_AREA: [Pt, Pt] = [[-100, -100], [950, 1150]];
+
+/** Corners of the area to frame on first load: every drawn line plus the district labels. */
+const INITIAL_VIEW: Pt[] = (() => {
+  const pts: Pt[] = [];
+  for (const l of net.lines) if (l.mode !== 'regional' && l.mode !== 'rail') pts.push(...l.path);
+  for (const d of net.districts) pts.push(d.at);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return [[Math.min(...xs) - 10, Math.min(...ys) - 10], [Math.max(...xs) + 10, Math.max(...ys) + 10]];
+})();
 
 function modeRank(m: string): number {
   return { rail: 0, metro: 1, ferry: 2, mover: 3, bus: 4, regional: 5 }[m] ?? 9;

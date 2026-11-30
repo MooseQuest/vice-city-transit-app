@@ -351,6 +351,29 @@ for (let gy = 0; gy < gh; gy++) {
   walkRle.push((walkCells[gy * gw] === 1 ? runs : [0, ...runs]).join('.'));
 }
 
+// ------------------------------------------------- water past the poster edges
+// The traced poster stops at its frame, which leaves straight-edged water at
+// the north, west and south-west borders. Carry each stretch of edge water
+// outward so the map reads as continuous when panned.
+function edgeRuns(sample, from, to) {
+  const runs = [];
+  let start = null;
+  for (let v = from; v <= to; v += 1) {
+    const wet = sample(v);
+    if (wet && start == null) start = v;
+    if (!wet && start != null) { runs.push([start, v - 1]); start = null; }
+  }
+  if (start != null) runs.push([start, to]);
+  return runs.filter(([a, b]) => b - a >= 2);
+}
+const FAR = 450;
+const edgeWater = [
+  ...edgeRuns((x) => isWater([x, 14]), 0, 840).map(([a, b]) => [[a, -FAR], [b, -FAR], [b, 15], [a, 15]]),
+  ...edgeRuns((y) => isWater([17, y]), 0, 1020).map(([a, b]) => [[-FAR, a], [16, a], [16, b], [-FAR, b]]),
+  ...edgeRuns((x) => isWater([x, 1005]), 0, 470).map(([a, b]) => [[a, 1004], [b, 1004], [b, 1020 + FAR], [a, 1020 + FAR]]),
+].map((outer) => ({ outer, holes: [] }));
+const basemapWater = [...water, ...edgeWater];
+
 // ------------------------------------------------------------------ output
 const placesOut = places.map((p) => ({ ...p, district: p.district || nearestDistrict(p.at).id }));
 const network = {
@@ -363,7 +386,7 @@ const network = {
   stops: [...stops.values()],
   districts,
   places: placesOut,
-  basemap: { water, roads: extra.roads, areas: extra.areas },
+  basemap: { water: basemapWater, roads: extra.roads, areas: extra.areas },
   walkGrid: { cell: GRID, w: gw, h: gh, rows: walkRle },
 };
 const outDir = join(root, 'src/generated');
