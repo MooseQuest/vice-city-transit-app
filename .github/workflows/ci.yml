@@ -36,3 +36,29 @@ jobs:
       - run: npm run test:e2e
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
+
+  e2e-safari:
+    name: e2e (WebKit / Safari engine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run build
+      - name: Smoke test in WebKit
+        run: npm run test:e2e
+        env:
+          VCT_BROWSER: webkit
+          VCT_SKIP_PDF: '1'
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-screenshots
+          path: test-results/
+          retention-days: 7
