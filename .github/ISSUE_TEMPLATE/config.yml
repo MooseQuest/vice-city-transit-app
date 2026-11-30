@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Email support
+    url: mailto:support@moosequest.net
+    about: Questions, corrections or anything else. We read every message.
+  - name: Security issue
+    url: https://github.com/MooseQuest/vice-city-transit-app/blob/main/SECURITY.md
+    about: Please report security problems privately.

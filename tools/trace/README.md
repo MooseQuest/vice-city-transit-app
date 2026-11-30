@@ -1,0 +1,19 @@
+# Poster tracing tools
+
+How the Vice City basemap and bus routes in `data/` were produced. These
+scripts need the original screenshots of the in-game "Vice-Dale County
+Transit System / Metro Bus Routes" poster, which are not redistributed.
+
+1. Crop the poster from a frontal screenshot (840 x 1020 px crop = the
+   "poster unit" coordinate system used everywhere in VCT).
+2. Register a second, closer screenshot onto the first with a SIFT
+   homography for more detail in the south half.
+3. Segment water from land using local texture (water is smooth) and
+   brightness relative to a local land envelope, then clean with
+   morphology and vectorize (`export_basemap.py`).
+4. Trace each route by hand on zoomed, gridded tiles of the fused image
+   (`routes_draft.py` holds the first trace; `data/lines/bus.json` is now
+   the source of truth) and check by overlaying (`render_overlay.py`).
+5. Calibrate the scale against published route lengths: ~14.5 m per unit.
+
+Requirements: Python 3, OpenCV, NumPy, scikit-image, Shapely.

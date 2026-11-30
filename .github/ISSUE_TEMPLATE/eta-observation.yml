@@ -1,0 +1,19 @@
+name: ETA observations
+description: Share the "next bus" times you saw at stops
+labels: ['data: eta-observation']
+body:
+  - type: markdown
+    attributes:
+      value: The easiest way is the Report tab in the app, then "Send on GitHub". You can also fill this in by hand.
+  - type: textarea
+    id: rows
+    attributes:
+      label: Observations
+      description: One per line - line, stop, time on your HUD, ETA shown, (optional) when it actually arrived.
+      placeholder: 1050, Rialto Cswy, 13:52, 14:10, 14:16
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform (optional)
