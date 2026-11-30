@@ -4,6 +4,7 @@
 import type { PostHog } from 'posthog-js';
 import { APP_VERSION, POSTHOG_HOST, POSTHOG_KEY, isProductionHost } from '../config';
 import { load, save } from './storage';
+import { virtualUrl } from './virtual-url';
 
 let ph: PostHog | null = null;
 let queue: [string, Record<string, unknown> | undefined][] = [];
@@ -30,10 +31,27 @@ export async function initAnalytics(): Promise<void> {
   if (started || !analyticsActive()) return;
   started = true;
   try {
+    // Web Vitals ship inside posthog-js; bundle them so nothing loads from PostHog's CDN (blocked by our CSP)
+    await import('posthog-js/dist/web-vitals');
     const mod = await import('posthog-js');
     const posthog = mod.default;
     posthog.init(POSTHOG_KEY, {
       api_host: POSTHOG_HOST,
+      // record hash routes (#/line/1050) as real paths (/line/1050) on every event,
+      // so Web analytics shows each view as its own page
+      before_send: (event) => {
+        if (event?.properties) {
+          const url = virtualUrl(location.href);
+          event.properties.$current_url = url;
+          try {
+            event.properties.$pathname = new URL(url).pathname;
+          } catch {
+            /* keep PostHog's value */
+          }
+        }
+        return event;
+      },
+      capture_performance: { web_vitals: true, web_vitals_attribution: false, network_timing: false },
       persistence: 'localStorage',
       person_profiles: 'identified_only',
       autocapture: true,
@@ -61,7 +79,8 @@ export function track(event: string, props?: Record<string, unknown>): void {
 }
 
 export function trackPageview(): void {
-  track('$pageview', { $current_url: location.href });
+  // $current_url and $pathname are set in before_send (virtualUrl)
+  track('$pageview');
 }
 
 export function setAnalyticsOptOut(out: boolean): void {

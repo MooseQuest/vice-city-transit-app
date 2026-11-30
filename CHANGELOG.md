@@ -3,6 +3,18 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-11-30
+
+### Changed
+- PostHog now records each view as its own page (`/lines`, `/line/1050`,
+  `/directions` instead of `/` for everything), keeping UTM tags, so its Web
+  analytics replaces Cloudflare Web Analytics, which is now off for this host.
+- Core Web Vitals (LCP, INP, CLS, FCP) are captured with a bundled extension;
+  nothing is loaded from PostHog's CDN.
+- Share cards: full Open Graph and Twitter image tags (type, alt, secure URL,
+  locale), and the share image is served cross-origin so Threads and other
+  apps can display it.
+
 ## [1.0.1] - 2026-11-30
 
 ### Fixed

@@ -20,7 +20,8 @@ To learn which features help and where trips fail, the site sends
 anonymous events to PostHog Cloud (United States): page views, trip
 searches (start and destination names, number of results, the lines in
 the fastest result), line, stop and place views, PDF downloads, map style
-changes and ETA reports. Each browser gets a random identifier stored in
+changes and ETA reports, plus how quickly pages load and respond (Core Web
+Vitals). Each browser gets a random identifier stored in
 local storage. PostHog sees the IP address of each request and uses it
 only to estimate an approximate location (country or city). We do not
 collect names, emails, precise device data or keystrokes, and we do not

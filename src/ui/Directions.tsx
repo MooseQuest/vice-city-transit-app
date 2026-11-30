@@ -241,7 +241,14 @@ export function ItinSummary({ it }: { it: Itinerary }) {
 
 function ItineraryDetail({ it, index, from, to }: { it: Itinerary; index: number; from: Endpoint | null; to: Endpoint | null }) {
   useEffect(() => {
-    track('itinerary_opened', { index, game_min: Math.round(it.minutes), lines: it.lineIds.join('>'), transfers: it.transfers });
+    track('itinerary_opened', {
+      index,
+      game_min: Math.round(it.minutes),
+      lines: it.lineIds.join('>'),
+      transfers: it.transfers,
+      // was the in-game clock already set when the rider opened this trip?
+      clock_set: it.departMin != null,
+    });
   }, [it.id]);
   const back = () => navigate('directions', undefined, dirParams(from, to));
   let t = it.departMin;
