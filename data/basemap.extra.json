@@ -1,0 +1,17 @@
+{
+ "_comment": "Hand-traced decoration: bridges/causeways not already drawn by a transit line, and the airport apron. Poster units.",
+ "roads": [
+  {"name": "Gloriana Key Bridge", "kind": "bridge", "path": [[452,717],[500,712],[560,704],[598,698]]},
+  {"name": "Port Causeway", "kind": "bridge", "path": [[585,590],[588,640],[592,700]]},
+  {"name": "Tequesta Retreat Bridge", "kind": "bridge", "path": [[372,640],[400,642],[418,644]]},
+  {"name": "Starfish Island Bridge", "kind": "bridge", "path": [[525,452],[540,438],[556,428]]},
+  {"name": "Leaf Links Bridge", "kind": "bridge", "path": [[470,186],[480,165],[492,148]]},
+  {"name": "Waxman Spur", "kind": "road", "path": [[507,445],[505,480],[503,520]]},
+  {"name": "Mainline", "kind": "highway", "path": [[300,14],[318,90],[330,140],[345,180],[352,212]]},
+  {"name": "Airport Expressway", "kind": "highway", "path": [[16,300],[90,330],[150,338],[200,322]]},
+  {"name": "South Dixie", "kind": "highway", "path": [[240,834],[215,880],[190,940],[170,1006]]}
+ ],
+ "areas": [
+  {"name": "VCIA", "kind": "airport", "outer": [[16,548],[150,552],[196,566],[200,650],[190,760],[16,760]]}
+ ]
+}
