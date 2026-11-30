@@ -28,7 +28,7 @@ export function Settings({ route }: { route: Route }) {
     if (!(sp >= 1 && sp <= 60)) return setErr('Seconds per in-game minute should be between 1 and 60.');
     setErr('');
     ui.set({ clock: setClock(m, sp) });
-    track('clock_set', { seconds_per_minute: sp });
+    track('clock_set', { seconds_per_minute: sp, had_trip: ui.get().results.length > 0, first_time: !clock });
   };
   return (
     <div class="settings">

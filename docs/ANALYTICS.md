@@ -9,6 +9,20 @@
   profiles are created, keeping usage inside the free tier),
   autocapture on, session recording off, surveys off, remote script loading off.
 - Pageviews are captured manually on every hash route change.
+- `before_send` rewrites `$current_url` and `$pathname` on every event so hash
+  routes read as real paths (`#/line/1050` -> `/line/1050`, UTM tags kept).
+  PostHog **Web analytics** therefore shows each view as its own page.
+- Core Web Vitals (LCP, INP, CLS, FCP) are captured as `$web_vitals`. The
+  web-vitals extension is bundled from `posthog-js/dist/web-vitals` because
+  remote script loading is off (and blocked by the CSP); attribution is off.
+
+### Web analytics (replaces Cloudflare Web Analytics)
+
+Cloudflare's Web Analytics beacon is disabled for vicecity.moosequest.app (a
+zone Configuration Rule turns off Real User Monitoring for this host only).
+PostHog's Web analytics view covers the same ground: visitors, page views,
+sessions, bounce rate, top paths, entry and exit pages, referrers and UTM
+channels, devices, browsers and countries, plus Core Web Vitals per page.
 
 ### Custom events
 
@@ -17,7 +31,7 @@
 | `app_loaded` | First paint | `standalone` |
 | `$pageview` | Every route change | `$current_url` |
 | `directions_planned` | Trip computed | `from_kind`, `to_kind`, `from_name`, `to_name`, `results`, `best_game_min`, `best_lines`, `clock_set` |
-| `itinerary_opened` | Option opened | `index`, `game_min`, `lines`, `transfers` |
+| `itinerary_opened` | Option opened | `index`, `game_min`, `lines`, `transfers`, `clock_set` (game clock already set) |
 | `mode_toggled` | Mode chip | `mode`, `on` |
 | `pick_on_map` | Map pick | `target` |
 | `line_viewed` / `stop_viewed` / `place_viewed` | Detail pages | id fields |
@@ -26,12 +40,23 @@
 | `eta_override_used` | Rider typed a stop ETA into a trip | `stop_id`, `line_id` |
 | `observations_shared` / `observations_exported` | Report sharing | `via`, `count` |
 | `stop_name_suggested` | Name correction | `stop_id`, `via` |
-| `clock_set` | Game clock set | `seconds_per_minute` |
+| `clock_set` | Game clock set | `seconds_per_minute`, `had_trip` (a trip was planned at the time), `first_time` |
 | `map_style_changed` | Style switch | `style` |
 | `share_clicked` / `support_clicked` | Share and support links | |
 
 UTM parameters on campaign links are captured automatically, so campaign
 traffic can be split by `utm_source` (threads, instagram, facebook).
+
+### Trip funnel
+
+The "VCT trips and game clock" dashboard in PostHog answers: how many people
+plan a trip, how many open one to follow it, and how many of those use the
+in-game clock.
+
+1. `directions_planned` (a trip was planned)
+2. `itinerary_opened` (they opened an option to follow it step by step)
+3. game time set: `clock_set` after opening, or `itinerary_opened` with
+   `clock_set = true` (the clock was set before planning)
 
 ### Turning ETA reports into timetables
 
