@@ -16,11 +16,12 @@ other MooseQuest Pages sites.
    - Optional `SENTRY_AUTH_TOKEN`: to upload source maps to
      `moosequest/vice-city-web`.
 3. **Custom domain.** In the Pages project, add `vicecity.moosequest.app`.
-   If `moosequest.app` is a zone in the same Cloudflare account, the CNAME
-   is created automatically. Otherwise add at the DNS provider:
-   `vicecity  CNAME  vice-city-transit.pages.dev`.
-4. **PostHog key.** Put the `vice-city-web` project's `phc_` key in
-   `.env.production` (`VITE_POSTHOG_KEY`) and commit.
+   `moosequest.app` is a zone in the same MooseQuest Cloudflare account,
+   so Pages creates the DNS record for you.
+4. **PostHog.** The `vice-city-web` project (id 777884) key is already in
+   `.env.production`. Recommended in its project settings: add
+   `https://vicecity.moosequest.app` to Authorized URLs, and turn on
+   "Discard client IP data" if you prefer no IP-derived location.
 
 The site is public: do not put it behind Cloudflare Access.
 

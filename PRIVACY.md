@@ -21,8 +21,10 @@ anonymous events to PostHog Cloud (United States): page views, trip
 searches (start and destination names, number of results, the lines in
 the fastest result), line, stop and place views, PDF downloads, map style
 changes and ETA reports. Each browser gets a random identifier stored in
-local storage. We do not collect names, emails, precise device data or
-keystrokes, and we do not record sessions. See
+local storage. PostHog sees the IP address of each request and uses it
+only to estimate an approximate location (country or city). We do not
+collect names, emails, precise device data or keystrokes, and we do not
+record sessions. See
 [docs/ANALYTICS.md](docs/ANALYTICS.md) for the full event list.
 
 Statistics are not collected when:

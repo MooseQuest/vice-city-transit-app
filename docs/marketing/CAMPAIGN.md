@@ -3,7 +3,7 @@
 **Product:** VCT - Vice City Transit, https://vicecity.moosequest.app
 **Channels:** Threads, Instagram, Facebook (organic; budget $0)
 **Window:** 2 weeks from launch day, then a weekly cadence
-**Owner:** Muse (posting and replies) - questions to support@moosequest.net
+**Owner:** Muse, Meta's AI agent (posting and replies). Paste-ready brief: [MUSE_BRIEF.md](MUSE_BRIEF.md). Questions to support@moosequest.net
 
 ## 1. Goal and success measures
 
