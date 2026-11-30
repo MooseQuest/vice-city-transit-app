@@ -26,12 +26,41 @@ const CATEGORY_GLYPH: Record<string, string> = {
   shopping: 'M6 8h12l-1 12H7zM9 8a3 3 0 0 1 6 0',
 };
 
+/** True once our stylesheet is applied and the container has a real size. */
+function containerReady(el: HTMLElement): boolean {
+  return el.clientWidth > 0 && el.clientHeight > 0 && getComputedStyle(el).position === 'absolute';
+}
+
 export function MapView() {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!el.current) return;
-    const ctl = new MapController(el.current);
-    return () => ctl.destroy();
+    const host = el.current;
+    if (!host) return;
+    // Safari can run the app before the stylesheet applies. Starting Leaflet in a
+    // 0x0 container leaves it with an invalid view for good, so wait for a real size.
+    let ctl: MapController | null = null;
+    let timer = 0;
+    const ro = new ResizeObserver(() => start());
+    function start(): void {
+      if (ctl || !containerReady(host!)) return;
+      ro.disconnect();
+      window.clearTimeout(timer);
+      ctl = new MapController(host!);
+    }
+    start();
+    if (!ctl) {
+      ro.observe(host);
+      const poll = () => {
+        start();
+        if (!ctl) timer = window.setTimeout(poll, 50);
+      };
+      timer = window.setTimeout(poll, 50);
+    }
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(timer);
+      ctl?.destroy();
+    };
   }, []);
   return <div ref={el} class="map" role="application" aria-label="Vice City transit map" />;
 }
@@ -75,11 +104,7 @@ class MapController {
     this.drawPlaces();
     this.drawLabels();
     [this.stopLayer, this.stationLayer, this.placeLayer, this.labelLayer, this.itinLayer, this.pinLayer, this.focusLayer].forEach((g) => g.addTo(map));
-    const wide = host.clientWidth >= 900;
-    map.fitBounds(L.latLngBounds(ll([30, 60]), ll([820, 880])), {
-      paddingTopLeft: wide ? [420, 10] : [10, 10],
-      paddingBottomRight: wide ? [10, 10] : [10, Math.round(host.clientHeight * 0.38)],
-    });
+    this.fitInitial();
 
     map.on('zoomend', () => this.onZoom());
     map.on('click', (e: L.LeafletMouseEvent) => this.onClick(e));
@@ -87,8 +112,12 @@ class MapController {
     this.onZoom();
     this.unsub = ui.subscribe(() => this.sync());
     this.sync(true);
-    // the panel can resize the map container
-    const ro = new ResizeObserver(() => map.invalidateSize());
+    // the panel can resize the map container; recover if the view ever became invalid
+    const ro = new ResizeObserver(() => {
+      if (!this.hasSize()) return;
+      map.invalidateSize();
+      if (!this.viewValid()) this.fitInitial();
+    });
     ro.observe(host);
     const prevUnsub = this.unsub;
     this.unsub = () => { prevUnsub(); ro.disconnect(); };
@@ -97,6 +126,34 @@ class MapController {
   destroy() {
     this.unsub();
     this.map.remove();
+  }
+
+  hasSize(): boolean {
+    const c = this.map.getContainer();
+    return c.clientWidth > 0 && c.clientHeight > 0;
+  }
+
+  viewValid(): boolean {
+    try {
+      const c = this.map.getCenter();
+      return Number.isFinite(this.map.getZoom()) && Number.isFinite(c.lat) && Number.isFinite(c.lng);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Frame the whole city, leaving room for the panel. Never runs on a 0x0 container. */
+  fitInitial() {
+    const host = this.map.getContainer();
+    if (!this.hasSize()) return;
+    const wide = host.clientWidth >= 900;
+    const bounds = L.latLngBounds(ll([30, 60]), ll([820, 880]));
+    const padTL: L.PointTuple = wide ? [420, 10] : [10, 10];
+    const padBR: L.PointTuple = wide ? [10, 10] : [10, Math.round(host.clientHeight * 0.38)];
+    // padding larger than the window would make Leaflet compute a negative scale
+    const roomy = host.clientWidth - padTL[0] - padBR[0] > 80 && host.clientHeight - padTL[1] - padBR[1] > 80;
+    this.map.fitBounds(bounds, roomy ? { paddingTopLeft: padTL, paddingBottomRight: padBR } : {});
+    if (!this.viewValid()) this.map.setView(ll([440, 470]), 0);
   }
 
   // ------------------------------------------------------------------ base
@@ -367,7 +424,7 @@ class MapController {
       if (s.from?.pos) pts.push(s.from.pos);
       if (s.to?.pos) pts.push(s.to.pos);
     }
-    if (!pts.length) return;
+    if (!pts.length || !this.hasSize()) return;
     const b = L.latLngBounds(pts.map(ll));
     const wide = window.innerWidth >= 900;
     this.map.flyToBounds(b, {

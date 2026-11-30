@@ -62,38 +62,3 @@ jobs:
           name: webkit-screenshots
           path: test-results/
           retention-days: 7
-
-  live-site:
-    name: live site check (WebKit and Chromium)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps webkit chromium
-      - name: Live site in WebKit
-        run: node scripts/live-check.mjs
-        env:
-          VCT_BROWSER: webkit
-        continue-on-error: true
-      - name: Live site in Chromium
-        run: node scripts/live-check.mjs
-        env:
-          VCT_BROWSER: chromium
-        continue-on-error: true
-      - name: Raw headers and HTML
-        run: |
-          curl -sSI https://vicecity.moosequest.app/
-          curl -sS https://vicecity.moosequest.app/ | head -c 3000
-          echo
-          curl -sSI https://vicecity.moosequest.app/sw.js
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: live-screenshots
-          path: test-results/
-          retention-days: 7

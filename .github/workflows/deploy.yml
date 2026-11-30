@@ -26,7 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm test
       - name: Build data, PDF maps, images and site
         run: |
@@ -53,6 +53,14 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist --project-name=vice-city-transit --branch=main --commit-dirty=true
+      - name: Verify the live site in WebKit (Safari) and Chromium
+        if: ${{ env.CF_TOKEN != '' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          sleep 20
+          VCT_BROWSER=webkit node scripts/live-check.mjs
+          VCT_BROWSER=chromium node scripts/live-check.mjs
       - name: Deploy skipped
         if: ${{ env.CF_TOKEN == '' }}
         env:
