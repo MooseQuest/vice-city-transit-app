@@ -101,8 +101,10 @@ class MapController {
 
   // ------------------------------------------------------------------ base
   drawBase() {
-    const water = net.basemap.water.map((w) => [w.outer.map(ll), ...w.holes.map((h) => h.map(ll))]);
-    L.polygon(water as unknown as L.LatLngExpression[][][], { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map);
+    // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
+    for (const w of net.basemap.water) {
+      L.polygon([w.outer.map(ll), ...w.holes.map((h) => h.map(ll))], { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map);
+    }
     for (const a of net.basemap.areas) {
       L.polygon(a.outer.map(ll), { pane: 'water', className: `m-area m-area-${a.kind}`, stroke: false, interactive: false }).addTo(this.map);
     }

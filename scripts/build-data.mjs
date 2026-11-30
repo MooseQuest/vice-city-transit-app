@@ -36,7 +36,7 @@ const bus = read('data/lines/bus.json');
 const other = read('data/lines/rail-ferry-regional.json');
 const districts = read('data/districts.json').districts;
 const places = read('data/places.json').places;
-const water = read('data/basemap.water.json').water;
+const water = [...read('data/basemap.water.json').water, ...(read('data/basemap.extra.json').waterExtensions || []).map((w) => ({ outer: w.outer, holes: [] }))];
 const extra = read('data/basemap.extra.json');
 
 /** @type {Map<string, any>} */
