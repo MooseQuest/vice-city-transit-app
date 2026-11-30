@@ -53,7 +53,8 @@ async function check(name, ctxOpts, fn) {
     problems.push(`${name}: ${e.message.split('\n')[0]}`);
     console.log(`FAIL ${name}`);
   } finally {
-    await page.screenshot({ path: join(shotDir, `${engineName}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`) }).catch(() => {});
+    // caret: 'initial' stops Playwright injecting a caret-hiding <style>, which our CSP (rightly) blocks
+    await page.screenshot({ path: join(shotDir, `${engineName}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`), caret: 'initial' }).catch(() => {});
     await ctx.close();
   }
 }
