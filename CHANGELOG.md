@@ -3,6 +3,29 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-11-30
+
+### Fixed
+- On phones the map opened with the south of the network hidden behind the
+  bottom sheet and empty space above it. The fixed pan limit was smaller than
+  the view at the zoom a phone needs, so Leaflet centered the limit instead of
+  the network. The pan limit now grows with the view, and the first view
+  frames the whole network in the clear area above the sheet (or beside the
+  panel on desktop).
+- The first view follows the viewport while it settles, such as when iOS
+  Safari resizes its toolbars, until you move the map yourself.
+- Smaller phones can zoom out one more step, so the whole network fits.
+- The sea now continues past the poster's edges, so zooming out shows no hard
+  edge.
+
+### Added
+- The browser smoke test checks that the network is centered on first load on
+  a phone and on desktop, including after an iOS-style toolbar resize.
+
+### Changed
+- robots.txt explicitly allows the link-preview crawlers used by Meta, X,
+  Slack, Discord and LinkedIn.
+
 ## [1.0.2] - 2026-11-30
 
 ### Changed

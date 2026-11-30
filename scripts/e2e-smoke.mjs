@@ -184,6 +184,63 @@ await check('mobile layout and sheet', phone, async (p) => {
   if (overflow) throw new Error('horizontal overflow on phone');
 });
 
+/** Where the drawn network sits relative to the part of the map the panel leaves clear. */
+async function networkFraming(p) {
+  return p.evaluate(() => {
+    const rects = [...document.querySelectorAll('path.m-line:not(.m-mode-regional):not(.m-mode-rail)')]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width + r.height > 0);
+    const net = {
+      l: Math.min(...rects.map((r) => r.left)),
+      t: Math.min(...rects.map((r) => r.top)),
+      r: Math.max(...rects.map((r) => r.right)),
+      b: Math.max(...rects.map((r) => r.bottom)),
+    };
+    const map = document.querySelector('.map').getBoundingClientRect();
+    const panel = document.querySelector('.panel').getBoundingClientRect();
+    const clear = panel.width >= map.width * 0.9
+      ? { l: map.left, r: map.right, t: map.top, b: panel.top }
+      : { l: panel.right, r: map.right, t: map.top, b: map.bottom };
+    return { top: net.t - clear.t, bottom: clear.b - net.b, left: net.l - clear.l, right: clear.r - net.r };
+  });
+}
+
+function assertCentered(g, label) {
+  const tol = 12;
+  if (Math.min(g.top, g.bottom, g.left, g.right) < -2) throw new Error(`${label}: network is clipped ${JSON.stringify(g)}`);
+  if (Math.abs(g.top - g.bottom) > tol || Math.abs(g.left - g.right) > tol) throw new Error(`${label}: network is off-center ${JSON.stringify(g)}`);
+}
+
+await check('phone first load centers the network above the sheet', { ...phone, viewport: { width: 390, height: 560 } }, async (p) => {
+  await p.goto(base + '/');
+  await p.waitForSelector('path.m-line');
+  await p.waitForTimeout(500);
+  assertCentered(await networkFraming(p), 'first load');
+  // iOS Safari settles its toolbars after load, which grows the viewport
+  await p.setViewportSize({ width: 390, height: 664 });
+  await p.waitForTimeout(600);
+  assertCentered(await networkFraming(p), 'after the toolbar resize');
+  // zoom and pan still work under the view-sized pan limit
+  await p.click('.leaflet-control-zoom-in');
+  await p.click('.leaflet-control-zoom-in');
+  await p.waitForTimeout(400);
+  await p.mouse.move(200, 200);
+  await p.mouse.down();
+  await p.mouse.move(380, 380, { steps: 8 });
+  await p.mouse.up();
+  for (let i = 0; i < 4; i++) await p.click('.leaflet-control-zoom-out');
+  await p.waitForTimeout(600);
+  const d = await mapDiagnostics(p);
+  if (!Array.isArray(d.lineBox) || d.lineBox[0] + d.lineBox[1] < 50) throw new Error(`transit lines lost after zoom and pan: ${JSON.stringify(d.lineBox)}`);
+});
+
+await check('desktop first load centers the network beside the panel', desktop, async (p) => {
+  await p.goto(base + '/');
+  await p.waitForSelector('path.m-line');
+  await p.waitForTimeout(500);
+  assertCentered(await networkFraming(p), 'desktop');
+});
+
 await check('PDF and static files are served', desktop, async (p) => {
   for (const path of ['/manifest.webmanifest', '/favicon.svg', '/og.png', '/.well-known/security.txt', ...(process.env.VCT_SKIP_PDF ? [] : ['/maps/vct-1050.pdf'])]) {
     const r = await p.request.get(base + path);
