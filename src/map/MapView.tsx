@@ -126,27 +126,43 @@ class MapController {
     for (const ev of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) {
       host.addEventListener(ev, () => (this.userMoved = true), { passive: true });
     }
-    const ro = new ResizeObserver(() => {
+    const refit = () => {
+      if (!this.hasSize() || (this.userMoved && this.viewValid())) return;
+      if (this.lastFit === 'selection' && this.viewValid()) this.fit(false);
+      else this.fitInitial();
+    };
+    // Safari animates the sheet's percentage height after a viewport change, and
+    // can start that animation a frame or two late, so the sheet is watched too:
+    // for a moment after the map resizes, the framing follows the sheet until it
+    // stops moving.
+    const panel = document.querySelector('.panel');
+    let settleUntil = 0;
+    let settleTimer = 0;
+    const ro = new ResizeObserver((entries) => {
       if (!this.hasSize()) return;
-      if (!this.userMoved || !this.viewValid()) {
-        this.refitting = true;
-        map.invalidateSize({ pan: false });
-        this.refitting = false;
-        const refit = () => {
-          if (!this.hasSize() || (this.userMoved && this.viewValid())) return;
-          if (this.lastFit === 'selection' && this.viewValid()) this.fit(false);
-          else this.fitInitial();
-        };
-        if (this.viewValid()) this.afterPanelSettles(refit);
-        else refit();
-      } else {
+      const moved = this.userMoved && this.viewValid();
+      if (!entries.some((e) => e.target === host)) {
+        if (!moved && performance.now() < settleUntil) {
+          window.clearTimeout(settleTimer);
+          settleTimer = window.setTimeout(refit, 120);
+        }
+        return;
+      }
+      if (moved) {
         map.invalidateSize();
         this.updatePanLimit();
+        return;
       }
+      this.refitting = true;
+      map.invalidateSize({ pan: false });
+      this.refitting = false;
+      settleUntil = performance.now() + 1500;
+      refit();
     });
     ro.observe(host);
+    if (panel) ro.observe(panel);
     const prevUnsub = this.unsub;
-    this.unsub = () => { prevUnsub(); ro.disconnect(); };
+    this.unsub = () => { prevUnsub(); ro.disconnect(); window.clearTimeout(settleTimer); };
   }
 
   destroy() {
@@ -204,17 +220,6 @@ class MapController {
     const half = 2 ** -z / 2; // poster units per px, halved
     const [[x0, y0], [x1, y1]] = PAN_AREA;
     this.map.setMaxBounds(L.latLngBounds(ll([x0 - s.x * half, y0 - s.y * half]), ll([x1 + s.x * half, y1 + s.y * half])));
-  }
-
-  /**
-   * Run once the panel has stopped moving. Safari animates the sheet's
-   * percentage height when the viewport resizes, and mid-transition the sheet
-   * reports its old height, which would frame the map for the wrong sheet.
-   */
-  afterPanelSettles(fn: () => void) {
-    const running = document.querySelector('.panel')?.getAnimations?.() ?? [];
-    if (!running.length) return fn();
-    void Promise.allSettled(running.map((a) => a.finished)).then(fn);
   }
 
   /** Lift the pan limit for a fit; Leaflet would clamp to bounds sized for the old zoom. */

@@ -218,7 +218,7 @@ await check('phone first load centers the network above the sheet', { ...phone, 
   assertCentered(await networkFraming(p), 'first load');
   // iOS Safari settles its toolbars after load, which grows the viewport
   await p.setViewportSize({ width: 390, height: 664 });
-  await p.waitForTimeout(600);
+  await p.waitForTimeout(1000); // Safari animates the sheet to its new height first
   assertCentered(await networkFraming(p), 'after the toolbar resize');
   // zoom and pan still work under the view-sized pan limit
   await p.click('.leaflet-control-zoom-in');
