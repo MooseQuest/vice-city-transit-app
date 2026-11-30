@@ -2,96 +2,652 @@
  "_comment": "Non-bus services. Geometry and station placement are ESTIMATES (source: community reports, see DATA.md) until confirmed in game. Coordinates are poster units (x 0..840, y 0..1020); 1 unit is about 14.5 m. Stations with offmap=true lie outside the Vice City map and use explicit segment times.",
  "lines": [
   {
-   "id": "CL", "short": "CL", "mode": "metro", "name": "Central Line", "termini": ["Peacock Bay", "Vice City Airport Central"],
-   "color": "#11865B", "textColor": "#FFFFFF", "source": "community",
+   "id": "CL",
+   "short": "CL",
+   "mode": "metro",
+   "name": "Central Line",
+   "termini": [
+    "Peacock Bay",
+    "Vice City Airport Central"
+   ],
+   "color": "#11865B",
+   "textColor": "#FFFFFF",
+   "source": "community",
    "notes": "The Metro Train Line shown on bus-stop posters. Station order is our best reconstruction from community station lists.",
-   "path": [[298,740],[310,712],[330,665],[343,632],[362,606],[381,590],[392,560],[396,520],[394,490],[390,455],[380,420],[360,385],[335,352],[318,362],[300,372],[275,375],[250,372],[232,395],[218,440],[205,500],[192,535],[180,560],[170,578],[165,590]],
+   "path": [
+    [
+     298,
+     740
+    ],
+    [
+     310,
+     712
+    ],
+    [
+     330,
+     665
+    ],
+    [
+     343,
+     632
+    ],
+    [
+     362,
+     606
+    ],
+    [
+     381,
+     590
+    ],
+    [
+     392,
+     560
+    ],
+    [
+     396,
+     520
+    ],
+    [
+     394,
+     490
+    ],
+    [
+     390,
+     455
+    ],
+    [
+     380,
+     420
+    ],
+    [
+     360,
+     385
+    ],
+    [
+     335,
+     352
+    ],
+    [
+     318,
+     362
+    ],
+    [
+     300,
+     372
+    ],
+    [
+     275,
+     375
+    ],
+    [
+     250,
+     372
+    ],
+    [
+     232,
+     395
+    ],
+    [
+     218,
+     440
+    ],
+    [
+     205,
+     500
+    ],
+    [
+     192,
+     535
+    ],
+    [
+     180,
+     560
+    ],
+    [
+     170,
+     578
+    ],
+    [
+     165,
+     590
+    ]
+   ],
    "stations": [
-    {"at": [298,740], "name": "Peacock Bay"},
-    {"at": [343,632], "name": "Tequesta"},
-    {"at": [396,520], "name": "Downtown"},
-    {"at": [335,352], "name": "Crosstown"},
-    {"at": [300,372], "name": "Vice Civic Center"},
-    {"at": [250,372], "name": "Manatees Stadium"},
-    {"at": [180,560], "name": "Vice City Central"},
-    {"at": [165,590], "name": "Vice City Airport Central"}
+    {
+     "at": [
+      298,
+      740
+     ],
+     "name": "Peacock Bay"
+    },
+    {
+     "at": [
+      343,
+      632
+     ],
+     "name": "Tequesta"
+    },
+    {
+     "at": [
+      396,
+      520
+     ],
+     "name": "Downtown"
+    },
+    {
+     "at": [
+      335,
+      352
+     ],
+     "name": "Crosstown"
+    },
+    {
+     "at": [
+      300,
+      372
+     ],
+     "name": "Vice Civic Center"
+    },
+    {
+     "at": [
+      250,
+      372
+     ],
+     "name": "Manatees Stadium"
+    },
+    {
+     "at": [
+      180,
+      560
+     ],
+     "name": "Vice City Central"
+    },
+    {
+     "at": [
+      165,
+      590
+     ],
+     "name": "Vice City Airport Central"
+    }
    ]
   },
   {
-   "id": "MCL", "short": "MC", "mode": "mover", "name": "Mule City Line", "termini": ["Vice City Arts Center", "Tequesta"],
-   "color": "#00A6B4", "textColor": "#FFFFFF", "source": "community",
-   "notes": "Metro Mule automated people mover through Downtown. Free to ride in the real-world system it parodies; in-game fare unconfirmed.",
-   "path": [[403,383],[398,410],[396,440],[392,478],[378,500],[396,520],[405,540],[395,565],[375,590],[355,612],[343,632]],
+   "id": "MCL",
+   "short": "MC",
+   "mode": "mover",
+   "name": "Mule City Line",
+   "termini": [
+    "Vice City Arts Center",
+    "Tequesta"
+   ],
+   "color": "#00A6B4",
+   "textColor": "#FFFFFF",
+   "source": "community",
+   "notes": "Metro Mule automated people mover (the monorail-style line) through Downtown. Free to ride in the real-world system it parodies; in-game fare unconfirmed.",
+   "path": [
+    [
+     403,
+     383
+    ],
+    [
+     398,
+     410
+    ],
+    [
+     396,
+     440
+    ],
+    [
+     392,
+     478
+    ],
+    [
+     378,
+     500
+    ],
+    [
+     396,
+     520
+    ],
+    [
+     405,
+     540
+    ],
+    [
+     395,
+     565
+    ],
+    [
+     375,
+     590
+    ],
+    [
+     355,
+     612
+    ],
+    [
+     343,
+     632
+    ]
+   ],
    "stations": [
-    {"at": [403,383], "name": "Vice City Arts Center"},
-    {"at": [396,440], "name": "Downtown North"},
-    {"at": [392,478], "name": "Catalan Blvd"},
-    {"at": [378,500], "name": "Courthouse"},
-    {"at": [396,520], "name": "Downtown"},
-    {"at": [405,540], "name": "Shoreline Park"},
-    {"at": [343,632], "name": "Tequesta"}
+    {
+     "at": [
+      403,
+      383
+     ],
+     "name": "Vice City Arts Center"
+    },
+    {
+     "at": [
+      396,
+      440
+     ],
+     "name": "Downtown North"
+    },
+    {
+     "at": [
+      392,
+      478
+     ],
+     "name": "Catalan Blvd"
+    },
+    {
+     "at": [
+      378,
+      500
+     ],
+     "name": "Courthouse"
+    },
+    {
+     "at": [
+      396,
+      520
+     ],
+     "name": "Downtown"
+    },
+    {
+     "at": [
+      405,
+      540
+     ],
+     "name": "Shoreline Park"
+    },
+    {
+     "at": [
+      343,
+      632
+     ],
+     "name": "Tequesta"
+    }
    ]
   },
   {
-   "id": "MAL", "short": "MA", "mode": "mover", "name": "Mule Airport Line", "termini": ["Vice City Airport Central", "Vice City Airport Village"],
-   "color": "#6B7F99", "textColor": "#FFFFFF", "source": "community",
-   "path": [[165,590],[150,600],[132,606],[118,612]],
+   "id": "MAL",
+   "short": "MA",
+   "mode": "mover",
+   "name": "Mule Airport Line",
+   "termini": [
+    "Vice City Airport Central",
+    "Vice City Airport Village"
+   ],
+   "color": "#6B7F99",
+   "textColor": "#FFFFFF",
+   "source": "community",
+   "path": [
+    [
+     165,
+     590
+    ],
+    [
+     150,
+     600
+    ],
+    [
+     132,
+     606
+    ],
+    [
+     118,
+     612
+    ]
+   ],
    "stations": [
-    {"at": [165,590], "name": "Vice City Airport Central"},
-    {"at": [118,612], "name": "Vice City Airport Village"}
+    {
+     "at": [
+      165,
+      590
+     ],
+     "name": "Vice City Airport Central"
+    },
+    {
+     "at": [
+      118,
+      612
+     ],
+     "name": "Vice City Airport Village"
+    }
    ]
   },
   {
-   "id": "FERRY", "short": "F", "mode": "ferry", "name": "Dalton Island Ferry", "termini": ["Waxman Island", "Dalton Island"],
-   "color": "#1E73BE", "textColor": "#FFFFFF", "source": "community", "fare": 50,
+   "id": "FERRY",
+   "short": "F",
+   "mode": "ferry",
+   "name": "Dalton Island Ferry",
+   "termini": [
+    "Waxman Island",
+    "Dalton Island"
+   ],
+   "color": "#1E73BE",
+   "textColor": "#FFFFFF",
+   "source": "community",
+   "fare": 50,
    "notes": "Dalton Island has no road access. Community guides report a $50 crossing.",
-   "path": [[606,494],[612,500],[640,520],[668,540],[690,560],[705,580],[712,600],[712,622]],
+   "path": [
+    [
+     606,
+     494
+    ],
+    [
+     612,
+     500
+    ],
+    [
+     640,
+     520
+    ],
+    [
+     668,
+     540
+    ],
+    [
+     690,
+     560
+    ],
+    [
+     705,
+     580
+    ],
+    [
+     712,
+     600
+    ],
+    [
+     712,
+     622
+    ]
+   ],
    "stations": [
-    {"at": [606,494], "name": "Waxman Island Ferry Terminal"},
-    {"at": [712,622], "name": "Dalton Island Ferry Terminal"}
+    {
+     "at": [
+      606,
+      494
+     ],
+     "name": "Waxman Island Ferry Terminal"
+    },
+    {
+     "at": [
+      712,
+      622
+     ],
+     "name": "Dalton Island Ferry Terminal"
+    }
    ]
   },
   {
-   "id": "AMLOCO", "short": "AM", "mode": "rail", "name": "Amloco Intercity", "termini": ["Vice City Central", "Waning Sands"],
-   "color": "#8A5A44", "textColor": "#FFFFFF", "source": "community",
+   "id": "AMLOCO",
+   "short": "AM",
+   "mode": "rail",
+   "name": "Amloco Intercity",
+   "termini": [
+    "Vice City Central",
+    "Waning Sands"
+   ],
+   "color": "#8A5A44",
+   "textColor": "#FFFFFF",
+   "source": "community",
    "notes": "Intercity rail across Leonida. Only Vice City Central is on the city map; other stations are shown on the regional diagram. Segment times are rough estimates.",
-   "path": [[180,560],[160,520],[120,470],[80,420],[40,360],[16,320]],
+   "path": [
+    [
+     180,
+     560
+    ],
+    [
+     160,
+     520
+    ],
+    [
+     120,
+     470
+    ],
+    [
+     80,
+     420
+    ],
+    [
+     40,
+     360
+    ],
+    [
+     16,
+     320
+    ]
+   ],
    "stations": [
-    {"at": [180,560], "name": "Vice City Central"},
-    {"offmap": true, "name": "Breakwater Quarry", "region": "Vice-Dale County", "minutesFromPrev": 120},
-    {"offmap": true, "name": "Capri", "region": "Mariana County", "minutesFromPrev": 150},
-    {"offmap": true, "name": "Port Gellhorn", "region": "Kelly County", "minutesFromPrev": 210},
-    {"offmap": true, "name": "Draper Island", "region": "Kelly County", "minutesFromPrev": 120},
-    {"offmap": true, "name": "Grayson", "region": "Lummox County", "minutesFromPrev": 180},
-    {"offmap": true, "name": "Millport", "region": "Lummox County", "minutesFromPrev": 120},
-    {"offmap": true, "name": "Ambrosia", "region": "Kelly County", "minutesFromPrev": 180},
-    {"offmap": true, "name": "Waning Sands", "region": "Leonard County", "minutesFromPrev": 150}
+    {
+     "at": [
+      180,
+      560
+     ],
+     "name": "Vice City Central"
+    },
+    {
+     "offmap": true,
+     "name": "Breakwater Quarry",
+     "region": "Vice-Dale County",
+     "minutesFromPrev": 120
+    },
+    {
+     "offmap": true,
+     "name": "Capri",
+     "region": "Mariana County",
+     "minutesFromPrev": 150
+    },
+    {
+     "offmap": true,
+     "name": "Port Gellhorn",
+     "region": "Kelly County",
+     "minutesFromPrev": 210
+    },
+    {
+     "offmap": true,
+     "name": "Draper Island",
+     "region": "Kelly County",
+     "minutesFromPrev": 120
+    },
+    {
+     "offmap": true,
+     "name": "Grayson",
+     "region": "Lummox County",
+     "minutesFromPrev": 180
+    },
+    {
+     "offmap": true,
+     "name": "Millport",
+     "region": "Lummox County",
+     "minutesFromPrev": 120
+    },
+    {
+     "offmap": true,
+     "name": "Ambrosia",
+     "region": "Kelly County",
+     "minutesFromPrev": 180
+    },
+    {
+     "offmap": true,
+     "name": "Waning Sands",
+     "region": "Leonard County",
+     "minutesFromPrev": 150
+    }
    ]
   },
   {
-   "id": "SL", "short": "SL", "mode": "regional", "name": "State Loop", "termini": ["Vice City", "Ambrosia"], "loop": true,
-   "color": "#C99A06", "textColor": "#111111", "source": "community", "reportedLengthKm": 45,
-   "notes": "Regional bus loop. Community reports put it at about 44 to 46 km.",
-   "path": [[396,455],[360,430],[300,420],[200,400],[100,380],[16,370]],
+   "id": "SL",
+   "short": "SL",
+   "mode": "regional",
+   "name": "State Loop",
+   "termini": [
+    "Vice City",
+    "Ambrosia"
+   ],
+   "loop": true,
+   "color": "#C99A06",
+   "textColor": "#111111",
+   "source": "community",
+   "reportedLengthKm": 45,
+   "notes": "Regional bus loop, reported at about 44 to 46 km. Whether it is run with Whiffler Dashound long-distance coaches is not confirmed.",
+   "path": [
+    [
+     396,
+     455
+    ],
+    [
+     360,
+     430
+    ],
+    [
+     300,
+     420
+    ],
+    [
+     200,
+     400
+    ],
+    [
+     100,
+     380
+    ],
+    [
+     16,
+     370
+    ]
+   ],
    "stations": [
-    {"at": [396,455], "name": "NE 1st Ave"},
-    {"offmap": true, "name": "Grassrivers", "region": "Grassrivers", "minutesFromPrev": 120},
-    {"offmap": true, "name": "Port Gellhorn", "region": "Kelly County", "minutesFromPrev": 120},
-    {"offmap": true, "name": "Ambrosia", "region": "Kelly County", "minutesFromPrev": 120}
+    {
+     "at": [
+      396,
+      455
+     ],
+     "name": "NE 1st Ave"
+    },
+    {
+     "offmap": true,
+     "name": "Grassrivers",
+     "region": "Grassrivers",
+     "minutesFromPrev": 120
+    },
+    {
+     "offmap": true,
+     "name": "Port Gellhorn",
+     "region": "Kelly County",
+     "minutesFromPrev": 120
+    },
+    {
+     "offmap": true,
+     "name": "Ambrosia",
+     "region": "Kelly County",
+     "minutesFromPrev": 120
+    }
    ],
    "loopBackMinutes": 120
   },
   {
-   "id": "KL", "short": "KL", "mode": "regional", "name": "Keys Loop", "termini": ["Vice City", "Southwind"], "loop": true,
-   "color": "#2457A6", "textColor": "#FFFFFF", "source": "community", "reportedLengthKm": 32.4,
-   "notes": "Regional bus loop to the Leonida Keys, reported at 32.4 km.",
-   "path": [[396,455],[360,470],[300,500],[240,525],[215,600],[200,700],[180,800],[150,900],[120,1008]],
+   "id": "KL",
+   "short": "KL",
+   "mode": "regional",
+   "name": "Keys Loop",
+   "termini": [
+    "Vice City",
+    "Southwind"
+   ],
+   "loop": true,
+   "color": "#2457A6",
+   "textColor": "#FFFFFF",
+   "source": "community",
+   "reportedLengthKm": 32.4,
+   "notes": "Regional bus loop to the Leonida Keys, reported at 32.4 km. Whether it is run with Whiffler Dashound long-distance coaches is not confirmed.",
+   "path": [
+    [
+     396,
+     455
+    ],
+    [
+     360,
+     470
+    ],
+    [
+     300,
+     500
+    ],
+    [
+     240,
+     525
+    ],
+    [
+     215,
+     600
+    ],
+    [
+     200,
+     700
+    ],
+    [
+     180,
+     800
+    ],
+    [
+     150,
+     900
+    ],
+    [
+     120,
+     1008
+    ]
+   ],
    "stations": [
-    {"at": [396,455], "name": "NE 1st Ave"},
-    {"at": [238,527], "name": "Salton"},
-    {"offmap": true, "name": "Hamlet", "region": "Vice-Dale County", "minutesFromPrev": 70, "stopName": "Palmetto Ave"},
-    {"offmap": true, "name": "Key Lento", "region": "Leonida Keys", "minutesFromPrev": 90},
-    {"offmap": true, "name": "Southwind", "region": "Leonida Keys", "minutesFromPrev": 60}
+    {
+     "at": [
+      396,
+      455
+     ],
+     "name": "NE 1st Ave"
+    },
+    {
+     "at": [
+      238,
+      527
+     ],
+     "name": "Salton"
+    },
+    {
+     "offmap": true,
+     "name": "Hamlet",
+     "region": "Vice-Dale County",
+     "minutesFromPrev": 70,
+     "stopName": "Palmetto Ave"
+    },
+    {
+     "offmap": true,
+     "name": "Key Lento",
+     "region": "Leonida Keys",
+     "minutesFromPrev": 90
+    },
+    {
+     "offmap": true,
+     "name": "Southwind",
+     "region": "Leonida Keys",
+     "minutesFromPrev": 60
+    }
    ],
    "loopBackMinutes": 110
   }

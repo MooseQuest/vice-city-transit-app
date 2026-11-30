@@ -31,9 +31,11 @@ export function href(view: Route['view'], id?: string, params?: Record<string, s
 }
 
 let depth = 0;
-window.addEventListener('popstate', () => {
-  depth = Math.max(0, depth - 1);
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    depth = Math.max(0, depth - 1);
+  });
+}
 
 export function navigate(view: Route['view'], id?: string, params?: Record<string, string | undefined>, replace = false): void {
   const h = href(view, id, params);

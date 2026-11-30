@@ -2,6 +2,17 @@ MIT License
 
 Copyright (c) 2026 Kristerpher Henderson
 
+Project:   VCT (Vice City Transit), https://vicecity.moosequest.app
+Source:    https://github.com/MooseQuest/vice-city-transit-app
+Contact:   support@moosequest.net
+SPDX-License-Identifier: MIT
+
+This license covers the source code in this repository. Transit data in
+data/ and the generated maps (PDF, PNG, SVG) are licensed separately under
+CC BY 4.0; see LICENSE-DATA.md. Third-party components keep their own
+licenses; see THIRD_PARTY_LICENSES.md. Trademark, telemetry and attribution
+notices are in NOTICE.md.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

@@ -38,6 +38,16 @@ const CATEGORY_LABEL: Record<string, string> = {
   shopping: 'Shopping',
 };
 
+/** What players call each service, so "monorail" or "dashound" finds the right lines. */
+const MODE_SYNONYMS: Record<string, string[]> = {
+  bus: ['bus', 'metro bus', 'metrobus'],
+  metro: ['metro', 'train', 'metrorail', 'subway', 'central line', 'metro train'],
+  mover: ['monorail', 'people mover', 'metromover', 'metro mule', 'mule', 'skytrain'],
+  ferry: ['ferry', 'boat', 'water taxi'],
+  rail: ['amloco', 'amtrak', 'intercity', 'train'],
+  regional: ['regional', 'coach', 'dashound', 'dashhound', 'greyhound', 'intercity bus'],
+};
+
 let index: Entry[] | null = null;
 function build(): Entry[] {
   const out: Entry[] = [];
@@ -67,7 +77,7 @@ function build(): Entry[] {
   for (const l of net.lines) {
     out.push({
       hit: { type: 'line', id: l.id, title: `${l.short} ${l.name}`, subtitle: l.termini.join(' to '), color: l.color },
-      keys: [norm(l.id), norm(l.short), norm(l.name), norm(l.termini.join(' '))],
+      keys: [norm(l.id), norm(l.short), norm(l.name), norm(l.termini.join(' ')), ...(MODE_SYNONYMS[l.mode] || [])],
       weight: 1.0,
     });
   }

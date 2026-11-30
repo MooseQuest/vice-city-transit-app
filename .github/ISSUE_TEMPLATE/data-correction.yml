@@ -1,0 +1,49 @@
+name: Data correction
+description: A stop name, station, route or place is wrong or missing
+labels: ['data']
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What needs fixing?
+      options:
+        - Stop name
+        - Stop position
+        - Route path
+        - Train, Metro Mule or ferry station
+        - Place or landmark
+        - Fare or frequency
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Which stop, line or place?
+      description: The name or id shown in VCT (for example "Balsero - C" or line 1050)
+    validations:
+      required: true
+  - type: textarea
+    id: correct
+    attributes:
+      label: What is correct in game?
+      description: Exact names as written in game help most.
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: How do you know?
+      options:
+        - I saw it in game myself
+        - A guide or video (link below)
+        - Other
+  - type: input
+    id: platform
+    attributes:
+      label: Platform (optional)
+      placeholder: PS5 / Xbox Series X|S
+  - type: textarea
+    id: links
+    attributes:
+      label: Links or screenshots you took (optional)
