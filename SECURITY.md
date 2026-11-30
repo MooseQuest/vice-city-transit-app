@@ -25,7 +25,8 @@ social engineering.
 - Strict Content Security Policy (`script-src 'self'`, `style-src 'self'`,
   no inline scripts or styles, `connect-src` limited to PostHog and Sentry
   ingestion), HSTS, `X-Frame-Options: DENY`, `nosniff`, a restrictive
-  `Permissions-Policy` and same-origin COOP/CORP. See
+  `Permissions-Policy`, same-origin COOP, and same-origin CORP on app code
+  (images stay embeddable for share cards). See
   [`public/_headers`](public/_headers).
 - URL parameters are parsed against known ids and bounded coordinates;
   nothing from the URL or from storage is inserted as HTML.
