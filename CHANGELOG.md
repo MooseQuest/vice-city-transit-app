@@ -3,6 +3,20 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-11-30
+
+### Fixed
+- The map could stay blank in Safari. Safari can start the app before the
+  stylesheet has applied; the map then measured a 0x0 container and Leaflet
+  kept an invalid view. The app now waits for its styles, the map starts only
+  once its container has a real size, and it recovers if the view is ever
+  invalid.
+
+### Added
+- The browser smoke test runs in WebKit (Safari's engine) in CI and covers a
+  stylesheet that arrives late.
+- Every deploy is checked on the live site in WebKit and Chromium.
+
 ## [1.0.0] - 2026-11-30
 
 First public release.

@@ -6,7 +6,24 @@ import { initMonitoring } from './lib/monitoring';
 import './styles.css';
 
 void initMonitoring();
-render(<App />, document.getElementById('app')!);
+
+/**
+ * Safari may run module scripts before the stylesheet has applied. Wait (briefly)
+ * until our CSS is in effect so nothing measures an unstyled layout.
+ */
+function stylesApplied(): Promise<void> {
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    const check = () => {
+      const ok = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() !== '';
+      if (ok || Date.now() - t0 > 4000) resolve();
+      else setTimeout(check, 16);
+    };
+    check();
+  });
+}
+
+void stylesApplied().then(() => render(<App />, document.getElementById('app')!));
 // analytics after first paint
 setTimeout(() => {
   void initAnalytics().then(() => track('app_loaded', { standalone: matchMedia('(display-mode: standalone)').matches }));

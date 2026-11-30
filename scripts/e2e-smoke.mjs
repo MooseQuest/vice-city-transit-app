@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
-import { chromium, devices } from 'playwright';
+import { mkdirSync } from 'node:fs';
+import { chromium, devices, firefox, webkit } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const headersFile = readFileSync(join(root, 'public/_headers'), 'utf8');
@@ -27,17 +28,25 @@ globalHeaders['Content-Security-Policy'] = globalHeaders['Content-Security-Polic
 
 const server = await preview({ root, preview: { port: 4180, strictPort: true, headers: globalHeaders }, logLevel: 'error' });
 const base = 'http://localhost:4180';
-const browser = await chromium.launch();
+const engines = { chromium, webkit, firefox };
+const engineName = process.env.VCT_BROWSER || 'chromium';
+const browser = await engines[engineName].launch();
+const shotDir = join(root, 'test-results');
+mkdirSync(shotDir, { recursive: true });
+console.log(`browser: ${engineName} ${browser.version()}`);
 const problems = [];
 let passed = 0;
 
 async function check(name, ctxOpts, fn) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
+  let listening = true;
   page.on('console', (m) => {
+    if (!listening) return;
     if (m.type() === 'error') problems.push(`${name}: console error: ${m.text()}`);
+    else if (m.type() === 'warning' && /security|policy|refused|blocked/i.test(m.text())) problems.push(`${name}: console warning: ${m.text()}`);
   });
-  page.on('pageerror', (e) => problems.push(`${name}: page error: ${e.message}`));
+  page.on('pageerror', (e) => listening && problems.push(`${name}: page error: ${e.message}`));
   try {
     await fn(page);
     passed++;
@@ -46,6 +55,9 @@ async function check(name, ctxOpts, fn) {
     problems.push(`${name}: ${e.message.split('\n')[0]}`);
     console.log(`FAIL ${name}`);
   } finally {
+    listening = false; // screenshots inject styles of their own, which the CSP blocks
+    // caret: 'initial' stops Playwright injecting a caret-hiding <style>, which our CSP (rightly) blocks
+    await page.screenshot({ path: join(shotDir, `${engineName}-${name.replace(/[^a-z0-9]+/gi, '-')}.png`), caret: 'initial' }).catch(() => {});
     await ctx.close();
   }
 }
@@ -53,12 +65,61 @@ async function check(name, ctxOpts, fn) {
 const desktop = { viewport: { width: 1366, height: 860 } };
 const phone = { ...devices['iPhone 13'] };
 
+async function mapDiagnostics(p) {
+  return p.evaluate(() => {
+    const map = document.querySelector('.map');
+    const r = map?.getBoundingClientRect();
+    const water = [...document.querySelectorAll('path.m-water')];
+    const lines = [...document.querySelectorAll('path.m-line')];
+    const bbox = (el) => { try { const b = el.getBBox(); return [Math.round(b.width), Math.round(b.height)]; } catch { return 'n/a'; } };
+    const svg = document.querySelector('.leaflet-pane svg');
+    const cs = water[0] ? getComputedStyle(water[0]) : null;
+    return {
+      map: r && [Math.round(r.width), Math.round(r.height)],
+      mapPane: document.querySelector('.leaflet-map-pane')?.style.transform,
+      svg: svg && { w: svg.getAttribute('width'), h: svg.getAttribute('height'), vb: svg.getAttribute('viewBox'), t: svg.style.transform },
+      water: water.length,
+      waterBox: water.map(bbox).filter(Array.isArray).sort((a, b) => b[0] * b[1] - a[0] * a[1])[0],
+      waterD: water[0]?.getAttribute('d')?.slice(0, 60),
+      waterFill: cs && [cs.fill, cs.fillOpacity, cs.display, cs.visibility],
+      lines: lines.length,
+      lineBox: lines[0] && bbox(lines[0]),
+      bg: map && getComputedStyle(map).backgroundColor,
+      labels: document.querySelectorAll('.m-label').length,
+    };
+  });
+}
+
 await check('home renders map and panel', desktop, async (p) => {
   await p.goto(base + '/');
   await p.waitForSelector('.leaflet-container');
   await p.waitForSelector('text=Get directions');
-  const lines = await p.locator('path.m-line').count();
-  if (lines < 15) throw new Error(`expected transit lines on the map, got ${lines}`);
+  await p.waitForTimeout(800);
+  const d = await mapDiagnostics(p);
+  console.log('     map diagnostics:', JSON.stringify(d));
+  if (d.lines < 15) throw new Error(`expected transit lines on the map, got ${d.lines}`);
+  if (!d.map || d.map[0] < 300 || d.map[1] < 300) throw new Error(`map container too small: ${d.map}`);
+  if (!Array.isArray(d.waterBox) || d.waterBox[0] < 100) throw new Error(`water is not drawn: ${JSON.stringify(d.waterBox)}`);
+  if (!Array.isArray(d.lineBox) || d.lineBox[0] + d.lineBox[1] < 50) throw new Error(`transit lines have no size: ${JSON.stringify(d.lineBox)}`);
+});
+
+await check('map draws when the stylesheet arrives late (Safari)', desktop, async (p) => {
+  // Safari can run the app before CSS applies. Serve an empty stylesheet first,
+  // then attach the real one, and make sure the map still draws.
+  let cssUrl = '';
+  await p.route(/\/assets\/style-[^/]+\.css$/, (r) => {
+    cssUrl = r.request().url();
+    return r.fulfill({ status: 200, contentType: 'text/css', body: '' });
+  });
+  await p.goto(base + '/');
+  await p.waitForTimeout(1200);
+  await p.unroute(/\/assets\/style-[^/]+\.css$/);
+  await p.addStyleTag({ url: cssUrl + '?late=1' });
+  await p.waitForSelector('path.m-line', { timeout: 8000 });
+  await p.waitForTimeout(800);
+  const d = await mapDiagnostics(p);
+  if (!Array.isArray(d.waterBox) || d.waterBox[0] < 100) throw new Error(`water is not drawn: ${JSON.stringify(d.waterBox)}`);
+  if (!Array.isArray(d.lineBox) || d.lineBox[0] + d.lineBox[1] < 50) throw new Error(`transit lines have no size: ${JSON.stringify(d.lineBox)}`);
 });
 
 await check('search and plan a trip', desktop, async (p) => {
@@ -124,7 +185,7 @@ await check('mobile layout and sheet', phone, async (p) => {
 });
 
 await check('PDF and static files are served', desktop, async (p) => {
-  for (const path of ['/manifest.webmanifest', '/favicon.svg', '/og.png', '/.well-known/security.txt', '/maps/vct-1050.pdf']) {
+  for (const path of ['/manifest.webmanifest', '/favicon.svg', '/og.png', '/.well-known/security.txt', ...(process.env.VCT_SKIP_PDF ? [] : ['/maps/vct-1050.pdf'])]) {
     const r = await p.request.get(base + path);
     if (!r.ok()) throw new Error(`${path} -> ${r.status()}`);
   }
