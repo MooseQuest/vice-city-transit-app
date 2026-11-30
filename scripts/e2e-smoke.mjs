@@ -221,15 +221,24 @@ await check('phone first load centers the network above the sheet', { ...phone, 
   await p.waitForTimeout(1000); // Safari animates the sheet to its new height first
   assertCentered(await networkFraming(p), 'after the toolbar resize');
   // zoom and pan still work under the view-sized pan limit
-  await p.click('.leaflet-control-zoom-in');
-  await p.click('.leaflet-control-zoom-in');
-  await p.waitForTimeout(400);
+  // Leaflet disables a zoom button at the limit (aria-disabled), and Playwright
+  // waits for disabled controls, so only click while the button is enabled.
+  const zoom = async (dir, times) => {
+    for (let i = 0; i < times; i++) {
+      const btn = p.locator(`.leaflet-control-zoom-${dir}`);
+      if ((await btn.getAttribute('aria-disabled')) === 'true') break;
+      await btn.click();
+      await p.waitForTimeout(350); // let the zoom animation land
+    }
+  };
+  await zoom('in', 2);
   await p.mouse.move(200, 200);
   await p.mouse.down();
   await p.mouse.move(380, 380, { steps: 8 });
   await p.mouse.up();
-  for (let i = 0; i < 4; i++) await p.click('.leaflet-control-zoom-out');
-  await p.waitForTimeout(600);
+  await zoom('out', 8); // all the way out, under the view-sized pan limit
+  await p.waitForTimeout(400);
+  if ((await p.locator('.leaflet-control-zoom-out').getAttribute('aria-disabled')) !== 'true') throw new Error('could not zoom all the way out');
   const d = await mapDiagnostics(p);
   if (!Array.isArray(d.lineBox) || d.lineBox[0] + d.lineBox[1] < 50) throw new Error(`transit lines lost after zoom and pan: ${JSON.stringify(d.lineBox)}`);
 });
