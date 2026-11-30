@@ -1,0 +1,5 @@
+Contact: mailto:support@moosequest.net
+Expires: 2027-12-31T23:59:59Z
+Preferred-Languages: en
+Canonical: https://vicecity.moosequest.app/.well-known/security.txt
+Policy: https://github.com/MooseQuest/vice-city-transit-app/blob/main/SECURITY.md

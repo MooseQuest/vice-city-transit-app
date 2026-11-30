@@ -265,8 +265,9 @@ export class Planner {
       if (m != null && m < 4000) push(this.walkOnly(from, to, m, opts), 'Walk');
     }
     results.sort((a, b) => a.minutes - b.minutes || a.transfers - b.transfers);
-    if (results.length) results[0].label = results[0].label === 'Walk' ? 'Walk' : 'Fastest';
-    return results.slice(0, opts.maxResults ?? 5);
+    const top = results.slice(0, opts.maxResults ?? 5);
+    labelResults(top);
+    return top;
   }
 
   private walkOnly(from: Endpoint, to: Endpoint, m: number, opts: PlanOptions): Itinerary {
@@ -481,6 +482,19 @@ export class Planner {
   modesOf(lineIds: string[]): Mode[] {
     return [...new Set(lineIds.map((id) => this.lineById.get(id)!.mode))];
   }
+}
+
+/** Give each option one honest label: Fastest, Fewer transfers, Less walking, Walk or Alternative. */
+function labelResults(rs: Itinerary[]): void {
+  if (!rs.length) return;
+  for (const r of rs) r.label = r.lineIds.length ? 'Alternative' : 'Walk';
+  const first = rs[0];
+  if (first.lineIds.length) first.label = 'Fastest';
+  const transit = rs.filter((r) => r.lineIds.length && r !== first);
+  const fewest = [...transit].sort((a, b) => a.transfers - b.transfers || a.minutes - b.minutes)[0];
+  if (fewest && fewest.transfers < first.transfers) fewest.label = 'Fewer transfers';
+  const leastWalk = [...transit].filter((r) => r.label === 'Alternative').sort((a, b) => a.walkM - b.walkM)[0];
+  if (leastWalk && leastWalk.walkM < first.walkM - 200) leastWalk.label = 'Less walking';
 }
 
 /** Decode the run-length encoded walkability rows produced by build-data. */
