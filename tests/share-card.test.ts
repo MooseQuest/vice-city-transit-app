@@ -29,3 +29,13 @@ describe('share card metadata', () => {
     expect(global).not.toMatch(/Cross-Origin-Resource-Policy/);
   });
 });
+
+describe('robots.txt', () => {
+  const robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8');
+  it('explicitly allows the link-preview crawlers', () => {
+    for (const ua of ['facebookexternalhit', 'meta-externalagent', 'meta-externalfetcher', 'Twitterbot']) {
+      expect(robots).toMatch(new RegExp(`User-agent: ${ua}\\nAllow: /`));
+    }
+    expect(robots).not.toMatch(/Disallow:\s*\/\s*$/m);
+  });
+});

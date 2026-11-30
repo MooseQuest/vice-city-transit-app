@@ -1,3 +1,30 @@
+# Link previews (Threads, Facebook, Instagram, WhatsApp, Messages, X, Slack,
+# Discord, LinkedIn) are always welcome.
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: meta-externalagent
+Allow: /
+
+User-agent: meta-externalfetcher
+Allow: /
+
+User-agent: Facebot
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: Slackbot
+Allow: /
+
+User-agent: Discordbot
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
 User-agent: *
 Allow: /
+
 Sitemap: https://vicecity.moosequest.app/sitemap.xml
