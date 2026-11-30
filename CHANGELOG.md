@@ -13,7 +13,8 @@ All notable changes to VCT are listed here. Versions follow
   frames the whole network in the clear area above the sheet (or beside the
   panel on desktop).
 - The first view follows the viewport while it settles, such as when iOS
-  Safari resizes its toolbars, until you move the map yourself.
+  Safari resizes its toolbars, until you move the map yourself. It waits for
+  the sheet to finish resizing, since Safari animates it.
 - Smaller phones can zoom out one more step, so the whole network fits.
 - The sea now continues past the poster's edges, so zooming out shows no hard
   edge.

@@ -132,8 +132,13 @@ class MapController {
         this.refitting = true;
         map.invalidateSize({ pan: false });
         this.refitting = false;
-        if (this.lastFit === 'selection' && this.viewValid()) this.fit(false);
-        else this.fitInitial();
+        const refit = () => {
+          if (!this.hasSize() || (this.userMoved && this.viewValid())) return;
+          if (this.lastFit === 'selection' && this.viewValid()) this.fit(false);
+          else this.fitInitial();
+        };
+        if (this.viewValid()) this.afterPanelSettles(refit);
+        else refit();
       } else {
         map.invalidateSize();
         this.updatePanLimit();
@@ -199,6 +204,17 @@ class MapController {
     const half = 2 ** -z / 2; // poster units per px, halved
     const [[x0, y0], [x1, y1]] = PAN_AREA;
     this.map.setMaxBounds(L.latLngBounds(ll([x0 - s.x * half, y0 - s.y * half]), ll([x1 + s.x * half, y1 + s.y * half])));
+  }
+
+  /**
+   * Run once the panel has stopped moving. Safari animates the sheet's
+   * percentage height when the viewport resizes, and mid-transition the sheet
+   * reports its old height, which would frame the map for the wrong sheet.
+   */
+  afterPanelSettles(fn: () => void) {
+    const running = document.querySelector('.panel')?.getAnimations?.() ?? [];
+    if (!running.length) return fn();
+    void Promise.allSettled(running.map((a) => a.finished)).then(fn);
   }
 
   /** Lift the pan limit for a fit; Leaflet would clamp to bounds sized for the old zoom. */
