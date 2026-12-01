@@ -47,7 +47,7 @@ async function check(name, ctxOpts, fn, expected = null) {
     if (m.type() === 'error') problems.push(`${name}: console error: ${m.text()}`);
     else if (m.type() === 'warning' && /security|policy|refused|blocked/i.test(m.text())) problems.push(`${name}: console warning: ${m.text()}`);
   });
-  page.on('pageerror', (e) => listening && problems.push(`${name}: page error: ${e.message}`));
+  page.on('pageerror', (e) => listening && !(expected && expected.test(e.message)) && problems.push(`${name}: page error: ${e.message}`));
   try {
     await fn(page);
     passed++;
@@ -354,7 +354,9 @@ await check('app repairs itself when its script is answered with a page (just af
   await p.goto(base + '/');
   await p.waitForSelector('path.m-line', { timeout: 15000 });
   if (served < 2) throw new Error(`the script should have been fetched again, got ${served} request(s)`);
-}, /Failed to load module script|MIME type|Failed to load resource|module script/i);
+  // Chromium reports the bad script as a console error, WebKit as a page error;
+  // WebKit also notes on the reload that the page is not cross-origin isolated
+}, /Failed to load module script|MIME type|Failed to load resource|module script|not cross-origin isolated/i);
 
 await check('PDF and static files are served', desktop, async (p) => {
   for (const path of ['/manifest.webmanifest', '/favicon.svg', '/og.png', '/.well-known/security.txt', ...(process.env.VCT_SKIP_PDF ? [] : ['/maps/vct-1050.pdf'])]) {
