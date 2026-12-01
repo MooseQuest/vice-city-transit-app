@@ -16,6 +16,13 @@ All notable changes to VCT are listed here. Versions follow
 - The clock form's "Real seconds per game minute" field has its own row, so
   its label is no longer cut off on phones.
 
+### Changed
+- The Permissions-Policy header no longer lists `browsing-topics`. Chrome
+  removed the Topics API, and current Chromium logs a warning for the
+  unknown feature on every page.
+- Tooling: wrangler-action 4, setup-node 7, checkout 7, Playwright 1.65,
+  Vitest 5, TypeScript 7 and @types/node 26.
+
 ### Added
 - Browser smoke tests pick times with the picker, check that the clock runs
   from the picked time, and check that a picked stop-sign ETA is used in the
