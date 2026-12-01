@@ -193,6 +193,23 @@ await check('settings clock runs', desktop, async (p) => {
   if (!/19:0[67]/.test(ok)) throw new Error(`clock should run from 19:06, got: ${ok}`);
 });
 
+await check('a malformed link still opens the app', desktop, async (p) => {
+  // #/% used to throw in the router before the first render and leave a blank page
+  await p.goto(base + '/#/%');
+  await p.waitForSelector('.leaflet-container');
+  await p.waitForSelector('text=Get directions');
+});
+
+await check('page titles name the line, never raw text from the link', desktop, async (p) => {
+  await p.goto(base + '/#/line/1050');
+  await p.waitForSelector('.strip-stop');
+  if (!/^1050 .+ - VCT$/.test(await p.title())) throw new Error(`line title: ${await p.title()}`);
+  await p.goto(base + '/#/stop/%3Cb%3Ehello%3C%2Fb%3E');
+  await p.waitForTimeout(300);
+  const t = await p.title();
+  if (t.includes('hello') || t.includes('<')) throw new Error(`stop title echoes the link: ${t}`);
+});
+
 await check('bad deep links fail safely', desktop, async (p) => {
   await p.goto(base + '/#/line/%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
   await p.waitForSelector('text=was not found');

@@ -309,7 +309,7 @@ class MapController {
         lineJoin: 'round',
         lineCap: 'round',
       });
-      stroke.bindTooltip(`${line.short} - ${line.name}`, { sticky: true, className: 'm-tip' });
+      stroke.bindTooltip(`${escapeHtml(line.short)} - ${escapeHtml(line.name)}`, { sticky: true, className: 'm-tip' });
       stroke.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
         navigate('line', line.id);
@@ -325,7 +325,7 @@ class MapController {
       if (!s.pos) continue;
       if (s.kind === 'bus') {
         const m = L.circleMarker(ll(s.pos), { pane: 'stops', radius: 3.5, className: `m-stop${s.lines.length > 1 ? ' m-stop-transfer' : ''}${s.timepoint ? ' m-stop-tp' : ''}` });
-        m.bindTooltip(s.name, { direction: 'top', offset: [0, -4], className: 'm-tip' });
+        m.bindTooltip(escapeHtml(s.name), { direction: 'top', offset: [0, -4], className: 'm-tip' });
         m.on('click', (e) => {
           L.DomEvent.stopPropagation(e);
           navigate('stop', s.id);
@@ -343,7 +343,7 @@ class MapController {
         const m = L.marker(ll(s.pos), { icon, pane: 'stops', keyboard: true, title: s.name, alt: s.name });
         // set the color through CSSOM: inline style attributes are blocked by our CSP
         m.on('add', () => (m.getElement()?.querySelector('.m-station') as HTMLElement | null)?.style.setProperty('--c', color));
-        m.bindTooltip(s.name, { direction: 'top', offset: [0, -8], className: 'm-tip' });
+        m.bindTooltip(escapeHtml(s.name), { direction: 'top', offset: [0, -8], className: 'm-tip' });
         m.on('click', () => navigate('stop', s.id));
         this.stationLayer.addLayer(m);
         this.stations.push({ marker: m, lines: s.lines.length, rank: modeRank(s.kind) });
@@ -353,10 +353,12 @@ class MapController {
 
   drawPlaces() {
     for (const p of net.places) {
-      const glyph = CATEGORY_GLYPH[p.category] || CATEGORY_GLYPH.landmark;
+      // the category ends up in a class name, so only known categories get through
+      const cat = Object.hasOwn(CATEGORY_GLYPH, p.category) ? p.category : 'landmark';
+      const glyph = CATEGORY_GLYPH[cat];
       const icon = L.divIcon({
         className: 'm-place-wrap',
-        html: `<span class="m-place m-cat-${p.category}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${glyph}"/></svg></span><span class="m-place-name">${escapeHtml(p.name)}</span>`,
+        html: `<span class="m-place m-cat-${cat}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${glyph}"/></svg></span><span class="m-place-name">${escapeHtml(p.name)}</span>`,
         iconSize: [22, 22],
         iconAnchor: [11, 11],
       });
@@ -586,7 +588,7 @@ class MapController {
       const st = stopById.get(id);
       if (!st?.pos) continue;
       const m = L.circleMarker(ll(st.pos), { pane: 'itin', radius: 4.5, className: 'm-hl-stop', color: line.color });
-      m.bindTooltip(st.name, { direction: 'top', className: 'm-tip' });
+      m.bindTooltip(escapeHtml(st.name), { direction: 'top', className: 'm-tip' });
       m.on('click', () => navigate('stop', id));
       (m as L.Layer & { _hl?: boolean })._hl = true;
       this.itinLayer.addLayer(m);
@@ -635,7 +637,7 @@ class MapController {
           const st = stopById.get(id);
           if (!st?.pos) continue;
           const m = L.circleMarker(ll(st.pos), { pane: 'itin', radius: 6, className: `m-itin-stop m-itin-${cls}`, color: line.color });
-          m.bindTooltip(`${cls === 'board' ? 'Board' : 'Get off'} ${line.short} at ${st.name}`, { direction: 'top', className: 'm-tip' });
+          m.bindTooltip(`${cls === 'board' ? 'Board' : 'Get off'} ${escapeHtml(line.short)} at ${escapeHtml(st.name)}`, { direction: 'top', className: 'm-tip' });
           this.itinLayer.addLayer(m);
         }
       }
