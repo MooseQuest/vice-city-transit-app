@@ -45,7 +45,10 @@ export function SearchBox({ id, label, placeholder, value, onPick, onPickOnMap, 
       <input
         ref={input}
         id={id}
-        type="search"
+        // a text input, as in the WAI-ARIA combobox pattern (Preact 11 types allow
+        // role="combobox" there); the phone keyboard still shows a Search key
+        type="text"
+        enterKeyHint="search"
         autocomplete="off"
         spellcheck={false}
         placeholder={placeholder}
