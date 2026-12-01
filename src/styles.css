@@ -1080,6 +1080,55 @@ select {
   display: flex;
   gap: 10px;
 }
+.field-row-wrap {
+  flex-wrap: wrap;
+}
+.field-row-wrap > .field {
+  flex: 1 1 140px;
+}
+.field-short input {
+  max-width: 120px;
+}
+
+/* 24-hour time picker: two selects, shown as scroll wheels on phones */
+.time-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.field .time-picker select,
+.time-picker select {
+  width: auto;
+  min-width: 64px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  min-height: 40px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.time-picker-sm select,
+.field .time-picker-sm select {
+  min-width: 56px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.time-sep {
+  font-weight: 700;
+  color: var(--text-2);
+}
+/* iOS zooms the page into any field with text under 16px; keep touch screens at 16px */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
 .form-error {
   color: #c5221f;
   font-weight: 600;

@@ -61,7 +61,7 @@ Every link uses UTM tags so PostHog splits traffic by platform and post
    the bus stops, ready for your phone or a second screen.
 3. **Help us build the timetable.** There is no official schedule. When the
    game says "The next bus is estimated to arrive at 14:10", log it.
-4. **It knows the game clock.** Type your HUD time; VCT tells you when you
+4. **It knows the game clock.** Pick your HUD time; VCT tells you when you
    will arrive (in game time and real minutes).
 
 ## 5. Creative library

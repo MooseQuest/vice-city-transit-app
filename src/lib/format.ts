@@ -35,11 +35,3 @@ export function distance(m: number): string {
 export function money(n: number): string {
   return `$${n.toFixed(0)}`;
 }
-
-export function parseClock(s: string): number | null {
-  const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(s);
-  if (!m) return null;
-  const h = Number(m[1]), mi = Number(m[2]);
-  if (h > 23 || mi > 59) return null;
-  return h * 60 + mi;
-}

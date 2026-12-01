@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { SUPPORT_EMAIL } from '../config';
 import { analyticsActive, track } from '../lib/analytics';
 import { nowGameMin } from '../lib/clock';
-import { clockTime, parseClock } from '../lib/format';
+import { clockTime } from '../lib/format';
 import { lineById, stopById } from '../lib/net';
 import { addObservation, deleteObservation, githubIssueUrl, listObservations, mailtoUrl, observationsCsv, type Observation } from '../lib/observations';
 import type { Route } from '../lib/route';
@@ -12,6 +12,7 @@ import type { Endpoint } from '../lib/types';
 import { ui } from '../lib/ui-state';
 import { Icon, LineBadge, PanelHeader } from './common';
 import { SearchBox } from './SearchBox';
+import { TimePicker } from './TimePicker';
 
 export function Report({ route }: { route: Route }) {
   const clock = useStore(ui, (s) => s.clock);
@@ -24,9 +25,9 @@ export function Report({ route }: { route: Route }) {
   const stop = stopEp?.stopId ? stopById.get(stopEp.stopId) : undefined;
   const [lineId, setLineId] = useState(route.params.get('line') || '');
   const now = nowGameMin(clock);
-  const [seen, setSeen] = useState(now != null ? clockTime(now) : '');
-  const [eta, setEta] = useState('');
-  const [arrived, setArrived] = useState('');
+  const [seen, setSeen] = useState<number | null>(now != null ? Math.round(now) % 1440 : null);
+  const [eta, setEta] = useState<number | null>(null);
+  const [arrived, setArrived] = useState<number | null>(null);
   const [platform, setPlatform] = useState<'' | Observation['platform']>('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
@@ -59,18 +60,16 @@ export function Report({ route }: { route: Route }) {
   const submit = (e: Event) => {
     e.preventDefault();
     setError('');
-    const seenMin = parseClock(seen), etaMin = parseClock(eta);
-    const arrivedMin = arrived ? parseClock(arrived) : undefined;
+    const seenMin = seen, etaMin = eta, arrivedMin = arrived;
     if (!stop) return setError('Choose the stop you are standing at.');
     if (!effectiveLine) return setError('Choose which line the ETA is for.');
-    if (seenMin == null) return setError('Enter the in-game time on your HUD as HH:MM.');
-    if (etaMin == null) return setError('Enter the ETA the game showed as HH:MM, for example 14:10.');
-    if (arrived && arrivedMin == null) return setError('Arrival time must be HH:MM, or leave it empty.');
+    if (seenMin == null) return setError('Pick the in-game time on your HUD.');
+    if (etaMin == null) return setError('Pick the ETA the game showed.');
     const o = addObservation({ stopId: stop.id, lineId: effectiveLine, observedMin: seenMin, etaMin, arrivedMin: arrivedMin ?? undefined, platform: platform || undefined, notes: notes.trim() || undefined });
     setSaved(o);
     setList(listObservations());
-    setEta('');
-    setArrived('');
+    setEta(null);
+    setArrived(null);
     setNotes('');
   };
 
@@ -108,21 +107,21 @@ export function Report({ route }: { route: Route }) {
             </div>
           </fieldset>
         )}
-        <div class="field-row">
-          <label class="field">
-            <span class="field-label">Game time now</span>
-            <input inputMode="numeric" placeholder="13:52" maxLength={5} value={seen} onInput={(e) => setSeen((e.target as HTMLInputElement).value)} />
-          </label>
-          <label class="field">
-            <span class="field-label">ETA shown</span>
-            <input inputMode="numeric" placeholder="14:10" maxLength={5} value={eta} onInput={(e) => setEta((e.target as HTMLInputElement).value)} />
-          </label>
+        <div class="field-row field-row-wrap">
+          <fieldset class="field">
+            <legend class="field-label">Game time now</legend>
+            <TimePicker label="Game time now" value={seen} onChange={setSeen} />
+          </fieldset>
+          <fieldset class="field">
+            <legend class="field-label">ETA shown</legend>
+            <TimePicker label="ETA shown" value={eta} onChange={setEta} />
+          </fieldset>
         </div>
-        <div class="field-row">
-          <label class="field">
-            <span class="field-label">Actually arrived (optional)</span>
-            <input inputMode="numeric" placeholder="14:16" maxLength={5} value={arrived} onInput={(e) => setArrived((e.target as HTMLInputElement).value)} />
-          </label>
+        <div class="field-row field-row-wrap">
+          <fieldset class="field">
+            <legend class="field-label">Actually arrived (optional)</legend>
+            <TimePicker label="Actually arrived" value={arrived} onChange={setArrived} />
+          </fieldset>
           <label class="field">
             <span class="field-label">Platform (optional)</span>
             <select value={platform} onChange={(e) => setPlatform((e.target as HTMLSelectElement).value as Observation['platform'])}>

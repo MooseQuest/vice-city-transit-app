@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { track } from '../lib/analytics';
 import { nowGameMin } from '../lib/clock';
-import { clockTime, distance, gameDuration, money, parseClock, realDuration } from '../lib/format';
+import { clockTime, distance, gameDuration, money, realDuration } from '../lib/format';
 import { endpointFromRef, endpointRef, lineById, MODE_LABEL, planner, stopById } from '../lib/net';
 import { navigate, type Route } from '../lib/route';
 import { useStore } from '../lib/store';
@@ -10,6 +10,7 @@ import type { Endpoint, Itinerary, Mode, RideLeg } from '../lib/types';
 import { requestFit, ui } from '../lib/ui-state';
 import { Icon, LineBadge, Link, ModeIcon, PanelHeader, SourceTag, Tag, colorRef } from './common';
 import { SearchBox } from './SearchBox';
+import { TimePicker } from './TimePicker';
 
 const MODE_CHIPS: { modes: Mode[]; label: string; icon: string }[] = [
   { modes: ['bus'], label: 'Bus', icon: 'bus' },
@@ -325,13 +326,13 @@ function ItineraryDetail({ it, index, from, to }: { it: Itinerary; index: number
 
 function RideStep({ leg, start }: { leg: RideLeg; start?: number }) {
   const [open, setOpen] = useState(false);
-  const [eta, setEta] = useState('');
   const line = lineById.get(leg.lineId)!;
   const board = stopById.get(leg.boardStopId)!;
   const alight = stopById.get(leg.alightStopId)!;
   const middle = leg.stopIds.slice(1, -1);
   const departAt = start != null ? start + leg.waitMinutes : null;
   const existing = useMemo(() => ui.get().etaOverrides.find((o) => o.stopId === leg.boardStopId && o.lineId === leg.lineId), [leg.boardStopId, leg.lineId]);
+  const [eta, setEta] = useState<number | null>(existing ? existing.etaMin : null);
   return (
     <li class="step step-ride">
       <span class="step-rail" ref={colorRef(line.color)} />
@@ -352,20 +353,14 @@ function RideStep({ leg, start }: { leg: RideLeg; start?: number }) {
           {leg.etaFromObservation ? `Wait ${gameDuration(leg.waitMinutes)} (from the ETA you entered)` : `Wait about ${gameDuration(leg.waitMinutes)} (every ~${gameDuration(line.headwayMin)}, estimated)`}
         </div>
         <div class="eta-entry">
-          <label for={`eta-${leg.boardStopId}-${leg.lineId}`}>Stop sign says next arrival at</label>
-          <input
-            id={`eta-${leg.boardStopId}-${leg.lineId}`}
-            inputMode="numeric"
-            placeholder="14:10"
-            maxLength={5}
-            value={eta || (existing ? clockTime(existing.etaMin) : '')}
-            onInput={(e) => setEta((e.target as HTMLInputElement).value)}
-          />
+          <span aria-hidden="true">Stop sign says next arrival at</span>
+          <TimePicker label="Stop sign says next arrival at" value={eta} onChange={setEta} size="sm" />
           <button
             type="button"
             class="btn btn-small"
+            disabled={eta == null}
             onClick={() => {
-              const m = parseClock(eta);
+              const m = eta;
               if (m == null) return;
               const rest = ui.get().etaOverrides.filter((o) => !(o.stopId === leg.boardStopId && o.lineId === leg.lineId));
               ui.set({ etaOverrides: [...rest, { stopId: leg.boardStopId, lineId: leg.lineId, etaMin: m }] });

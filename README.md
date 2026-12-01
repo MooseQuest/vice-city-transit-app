@@ -16,7 +16,7 @@ app, as a reference guide: it cannot see your game or your position.
 - **Directions** between any place, neighborhood, stop or dropped pin, with
   up to five alternatives (fastest, fewer transfers, less walking), step by
   step legs, fares and skip prices. Walking never crosses open water.
-- **Game clock**: type the time on your HUD; VCT keeps it ticking at game
+- **Game clock**: pick the time on your HUD (24-hour); VCT keeps it ticking at game
   speed (6 real seconds per in-game minute) and shows arrival times.
 - **Stop ETAs**: enter the "next bus at 14:10" the game shows at a stop and
   the planner uses it.
