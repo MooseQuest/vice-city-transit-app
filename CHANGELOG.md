@@ -3,6 +3,25 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-01
+
+### Fixed
+- The game clock could not be set on iPhone. The time field opened a number
+  pad with no colon key, so a time like 19:06 could not be typed. Every time
+  entry (game clock, Report form, the next-arrival ETA on a trip step) is now
+  a 24-hour picker: an hour and a minute, shown as scroll wheels on phones.
+  Picking the hour fills in :00.
+- iOS no longer zooms the page in when you tap a form field (form text is
+  16 px on touch screens).
+- The clock form's "Real seconds per game minute" field has its own row, so
+  its label is no longer cut off on phones.
+
+### Added
+- Browser smoke tests pick times with the picker, check that the clock runs
+  from the picked time, and check that a picked stop-sign ETA is used in the
+  trip plan. The phone framing test only clicks zoom buttons while they are
+  enabled.
+
 ## [1.0.3] - 2026-11-30
 
 ### Fixed
