@@ -50,7 +50,7 @@ export function Privacy() {
         On vicecity.moosequest.app we count page views and feature use (for example: a trip was planned between two neighborhoods, a PDF was downloaded, an ETA was reported) with PostHog, hosted in the United States. Events use a random identifier kept in local storage, not your name or email. We do not record sessions or keystrokes. Statistics are off if your browser sends Do Not Track or Global Privacy Control, and you can switch them off in <Link view="settings">Settings</Link>.
       </p>
       <h3>Error reports (Sentry)</h3>
-      <p>If the app crashes we send the error, the page it happened on, your browser type and a small sample of performance timings to Sentry so we can fix it. We do not send personal information.</p>
+      <p>If the app crashes we send the error, the page it happened on, your browser type and a small sample of performance timings to Sentry so we can fix it. We do not send your IP address or other personal information, and nothing is sent when you switch off sharing in Settings or your browser sends Do Not Track or Global Privacy Control.</p>
       <h3>ETA reports</h3>
       <p>An ETA report contains the stop, line, in-game times, optional platform and optional note. When statistics are on it is sent anonymously; it may be published in aggregated form in the project's open data.</p>
       <h3>Contact</h3>

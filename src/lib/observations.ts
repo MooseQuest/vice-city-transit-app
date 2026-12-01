@@ -53,19 +53,20 @@ export function deleteObservation(id: string): void {
 
 export function observationsCsv(list = listObservations()): string {
   const head = 'stop_id,stop_name,line_id,observed_game_time,eta_game_time,arrived_game_time,platform,notes,recorded_at_utc';
-  const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
   const rows = list.map((o) =>
     [
       o.stopId,
-      esc(stopById.get(o.stopId)?.name || ''),
+      stopById.get(o.stopId)?.name || '',
       o.lineId,
       clockTime(o.observedMin),
       clockTime(o.etaMin),
       o.arrivedMin != null ? clockTime(o.arrivedMin) : '',
       o.platform || '',
-      esc(o.notes || ''),
+      o.notes || '',
       new Date(o.createdAt).toISOString(),
-    ].join(','),
+    ]
+      .map(csvCell)
+      .join(','),
   );
   return [head, ...rows].join('\n');
 }
@@ -86,4 +87,14 @@ export function githubIssueUrl(list: Observation[]): string {
 export function mailtoUrl(list: Observation[]): string {
   const q = new URLSearchParams({ subject: `[VCT] ETA observations (${list.length})`, body: body(list) });
   return `mailto:${SUPPORT_EMAIL}?${q.toString().replace(/\+/g, '%20')}`;
+}
+
+/**
+ * One CSV cell: always quoted, and a leading = + - @ tab or carriage return
+ * gets an apostrophe so a spreadsheet shows the text instead of running it
+ * as a formula (CSV injection).
+ */
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
 }

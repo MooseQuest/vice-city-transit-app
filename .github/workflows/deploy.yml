@@ -12,21 +12,29 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+# Each secret reaches only the code that needs it:
+# - build runs the dependencies, tests and build with no secrets at all;
+# - sentry runs only the lockfile-pinned sentry-cli with the Sentry token;
+# - deploy runs no project code: it takes the built site and runs a pinned
+#   Wrangler with the Cloudflare token;
+# - live-check opens the live site, with no secrets.
+# Actions are pinned to commit SHAs (the comment names the release); Dependabot
+# keeps them current. Checkout does not leave a token in the workspace.
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: production
-      url: https://vicecity.moosequest.app
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       - name: Build data, PDF maps, images and site
         run: |
@@ -34,33 +42,99 @@ jobs:
           npm run pdfs
           npm run social
           npm run build
+      - name: Add Sentry debug IDs to the bundle (local, no token)
+        run: npx --no-install sentry-cli sourcemaps inject dist/assets
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site
+          path: dist
+          if-no-files-found: error
+          retention-days: 3
+
+  sentry:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      # lockfile-verified packages, and no install scripts: only sentry-cli runs
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: dist
       - name: Upload source maps to Sentry
         if: ${{ env.SENTRY_AUTH_TOKEN != '' }}
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          npx --yes @sentry/cli@2 sourcemaps inject dist/assets
-          npx --yes @sentry/cli@2 sourcemaps upload --org moosequest --project vice-city-web --release "vice-city-web@${VERSION}" dist/assets
+          npx --no-install sentry-cli sourcemaps upload --org moosequest --project vice-city-web --release "vice-city-web@${VERSION}" dist/assets
+
+  deploy:
+    needs: [build, sentry]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://vicecity.moosequest.app
+    outputs:
+      deployed: ${{ steps.deployed.outputs.deployed }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: site
+          path: dist
       - name: Remove source maps from the public bundle
         run: find dist -name '*.map' -delete
       - name: Deploy to Cloudflare Pages
+        id: cf
         if: ${{ env.CF_TOKEN != '' }}
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=vice-city-transit --branch=main --commit-dirty=true
-      - name: Verify the live site in WebKit (Safari) and Chromium
-        if: ${{ env.CF_TOKEN != '' }}
+          # an exact version: the action installs this one, never "latest"
+          wranglerVersion: '4.169.1'
+          command: pages deploy dist --project-name=vice-city-transit --branch=main --commit-hash=${{ github.sha }} --commit-dirty=true
+      - name: Record the deployment
+        id: deployed
+        if: ${{ steps.cf.outcome == 'success' }}
+        run: echo "deployed=true" >> "$GITHUB_OUTPUT"
+      - name: Deploy skipped
+        if: ${{ env.CF_TOKEN == '' }}
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: echo "::warning::CLOUDFLARE_API_TOKEN is not set; built but not deployed. See docs/DEPLOY.md."
+
+  live-check:
+    needs: deploy
+    if: ${{ needs.deploy.outputs.deployed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Verify the live site in WebKit (Safari) and Chromium
         # A new deployment can take a little while to reach every edge server, and
         # meanwhile a page can be new while its script is not there yet. Check
         # each engine, and if the map does not draw, check once more a bit later;
-        # a second failure fails the deploy.
+        # a second failure fails the run.
         run: |
           sleep 20
           for engine in webkit chromium; do
@@ -70,8 +144,3 @@ jobs:
               VCT_BROWSER=$engine node scripts/live-check.mjs
             }
           done
-      - name: Deploy skipped
-        if: ${{ env.CF_TOKEN == '' }}
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: echo "::warning::CLOUDFLARE_API_TOKEN is not set; built but not deployed. See docs/DEPLOY.md."

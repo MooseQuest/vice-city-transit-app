@@ -8,6 +8,9 @@
 - `persistence: localStorage`, `person_profiles: identified_only` (no person
   profiles are created, keeping usage inside the free tier),
   autocapture on, session recording off, surveys off, remote script loading off.
+  Links whose address carries what a rider typed (the Report page's "Send on
+  GitHub" and "Email" buttons) have `ph-no-capture`, so autocapture never
+  records their notes; the share itself is the `observations_shared` event.
 - Pageviews are captured manually on every hash route change.
 - `before_send` rewrites `$current_url` and `$pathname` on every event so hash
   routes read as real paths (`#/line/1050` -> `/line/1050`, UTM tags kept).
@@ -79,8 +82,13 @@ line has enough reports, update its `headwayMin` in `data/lines/*.json`.
 ## Sentry (errors and performance)
 
 - Project: `moosequest/vice-city-web`, DSN in `.env.production`.
-- `browserTracingIntegration`, `tracesSampleRate: 0.1` (0 if analytics are
-  opted out), no session replay, request headers stripped.
+- Starts only when analytics are allowed: not when the visitor opts out in
+  Settings (switching off also closes a running client) or the browser sends
+  Do Not Track or Global Privacy Control (`src/lib/privacy.ts`).
+- `browserTracingIntegration`, `tracesSampleRate: 0.1`, no session replay.
+- `dataCollection: { userInfo: false, ... }`: no IP address on sessions or
+  events (`infer_ip: never`), no user, headers, cookies, query strings or
+  bodies.
 - Release: `vice-city-web@<package version>`. Source maps are built hidden
   and uploaded only when `SENTRY_AUTH_TOKEN` is configured, then deleted
   before deploy.

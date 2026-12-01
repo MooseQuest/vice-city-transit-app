@@ -4,6 +4,7 @@ import { REPO_URL, SUPPORT_EMAIL } from './config';
 import { track, trackPageview } from './lib/analytics';
 import { nowGameMin } from './lib/clock';
 import { clockTime } from './lib/format';
+import { lineById, placeById, stopById } from './lib/net';
 import { useRoute, type Route } from './lib/route';
 import { useStore } from './lib/store';
 import { ui, type SheetSize } from './lib/ui-state';
@@ -36,6 +37,18 @@ const TITLES: Record<string, string> = {
   settings: 'Settings',
 };
 
+/** The tab title names the line, stop or place itself, never raw text from the link. */
+function pageTitle(route: Route): string {
+  const id = route.id || '';
+  if (route.view === 'line') {
+    const l = lineById.get(id);
+    return l ? `${l.short} ${l.name}` : 'Line not found';
+  }
+  if (route.view === 'stop') return stopById.get(id)?.name || 'Stop not found';
+  if (route.view === 'place') return placeById.get(id)?.name || 'Place not found';
+  return TITLES[route.view] || 'VCT';
+}
+
 /** Views about a place on the map open the phone sheet at half height so the map stays usable. */
 const MAP_VIEWS = new Set<Route['view']>(['home', 'directions', 'line', 'stop', 'place']);
 
@@ -46,7 +59,7 @@ export function App() {
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     trackPageview();
-    document.title = route.view === 'home' ? TITLES.home : `${TITLES[route.view] || route.id || 'VCT'} - VCT`;
+    document.title = route.view === 'home' ? TITLES.home : `${pageTitle(route)} - VCT`;
     body.current?.scrollTo({ top: 0 });
     if (route.view !== 'directions') ui.set({ selected: null, optionsOnMap: false });
     ui.set({ sheet: MAP_VIEWS.has(route.view) ? 'half' : 'full' });
