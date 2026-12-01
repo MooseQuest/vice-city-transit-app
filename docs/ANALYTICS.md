@@ -37,11 +37,12 @@ channels, devices, browsers and countries, plus Core Web Vitals per page.
 | `line_viewed` / `stop_viewed` / `place_viewed` | Detail pages | id fields |
 | `pdf_downloaded` | PDF link | `line_id`, `from` |
 | `eta_observation` | ETA report saved | `stop_id`, `stop_name`, `line_id`, `observed_min`, `eta_min`, `wait_min`, `arrived_min`, `platform` |
-| `eta_override_used` | Rider typed a stop ETA into a trip | `stop_id`, `line_id` |
+| `eta_override_used` | Rider entered a stop ETA in a trip | `stop_id`, `line_id` |
 | `observations_shared` / `observations_exported` | Report sharing | `via`, `count` |
 | `stop_name_suggested` | Name correction | `stop_id`, `via` |
 | `clock_set` | Game clock set | `seconds_per_minute`, `had_trip` (a trip was planned at the time), `first_time` |
 | `map_style_changed` | Style switch | `style` |
+| `sheet_resized` | Phone sheet dragged to a new size | `to` (peek, half or full), `via` |
 | `share_clicked` / `support_clicked` | Share and support links | |
 
 UTM parameters on campaign links are captured automatically, so campaign

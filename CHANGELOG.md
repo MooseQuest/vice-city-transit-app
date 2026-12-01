@@ -3,6 +3,40 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.5] - 2026-12-01
+
+### Fixed
+- Phones: tapping the search box no longer zooms the page in and leaves it
+  zoomed (which cut off the right edge and made the page scroll sideways).
+  Every form field is 16 px on touch screens, whatever a more specific rule
+  says.
+- Phones: the page itself never scrolls or bounces; only the sheet and the
+  map move. Double-tap no longer zooms the app chrome.
+- A planned trip is framed in the part of the map you can see. When the sheet
+  left little room, the framing used to fall back to the whole map, so the
+  trip landed behind the sheet.
+- Opening a trip option starts at its summary instead of where the list was
+  scrolled.
+- The zoom buttons zoom around the middle of the visible map, not the middle
+  of the container (half of which can be under the sheet).
+
+### Changed
+- The phone sheet has three heights: peek, half and nearly full. Drag the
+  handle to resize it (a flick carries on), or tap it to step. Map views
+  (home, directions, a line, a stop or place) open at half height, so the map
+  stays usable; the map reframes the trip or network once the sheet settles.
+- The help and legal footer scrolls at the end of the panel instead of being
+  pinned inside the sheet.
+- Map declutter: stations shrink when zoomed out and hide when they would sit
+  on a busier station; district names move just off stations and other names,
+  and hide only when there is no room (busier districts first).
+
+### Added
+- Analytics: `sheet_resized` (documented in docs/ANALYTICS.md).
+- Browser smoke tests: the sheet drags between its heights and the page never
+  scrolls, a trip is framed above the sheet, form text is at least 16 px on
+  touch screens, and district names never overlap across zoom levels.
+
 ## [1.0.4] - 2026-12-01
 
 ### Fixed

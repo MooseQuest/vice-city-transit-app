@@ -52,6 +52,9 @@ html,
 body {
   margin: 0;
   height: 100%;
+  /* the app fills the window: only the sheet and the map move, never the page */
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
@@ -111,6 +114,8 @@ select {
   height: 100%;
   display: flex;
   flex-direction: column;
+  /* no double-tap zoom on the app chrome; pinch zoom still works */
+  touch-action: manipulation;
 }
 .topbar {
   height: var(--topbar-h);
@@ -231,8 +236,14 @@ select {
 }
 .panel-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+.panel-content {
+  flex: 1 0 auto;
   padding: 14px 16px 18px;
 }
 .sheet-handle {
@@ -1121,12 +1132,13 @@ select {
   font-weight: 700;
   color: var(--text-2);
 }
-/* iOS zooms the page into any field with text under 16px; keep touch screens at 16px */
+/* iOS zooms the page into any field with text under 16px and leaves it zoomed.
+   On touch screens no field may go below 16px, whatever a more specific rule says. */
 @media (pointer: coarse) {
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 .form-error {
@@ -1335,6 +1347,8 @@ select {
   display: block;
   width: 16px;
   height: 16px;
+  /* smaller when zoomed out, set from the zoom level */
+  transform: scale(var(--station-scale, 1));
   border-radius: 4px;
   background: #fff;
   border: 3.5px solid var(--c);
@@ -1347,9 +1361,15 @@ select {
   background: none;
   border: 0;
 }
+/* hidden by the map's declutter pass where it would overlap something more important */
+.m-declutter {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 .m-label span {
   position: absolute;
-  transform: translate(-50%, -50%);
+  /* --dx/--dy: the declutter pass nudges a name off stations and other names */
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px)));
   white-space: nowrap;
   font-weight: 700;
   font-size: calc(10.5px + var(--z, 0) * 1.6px);
@@ -1543,29 +1563,33 @@ select {
     right: 0;
     bottom: 0;
     width: auto;
-    height: 38%;
+    /* sheet heights: keep in sync with SHEET_PEEK_PX and SHEET_FRACTION in app.tsx */
+    height: 46%;
     border-radius: 18px 18px 0 0;
     transition: height 0.25s ease;
   }
-  .sheet-open .panel {
-    height: 74%;
+  .sheet-peek .panel {
+    height: 112px;
   }
-  .app:not(.sheet-open) .footer-links {
-    display: none;
+  .sheet-full .panel {
+    height: 90%;
   }
-  .app:not(.sheet-open) .footer {
-    padding-top: 6px;
-    padding-bottom: 6px;
+  .panel.is-dragging {
+    height: var(--sheet-drag-h);
+    transition: none;
   }
   .sheet-handle {
     display: flex;
     justify-content: center;
     align-items: center;
+    width: 100%;
     border: 0;
     background: none;
-    height: 22px;
+    height: 28px;
     flex: none;
-    cursor: pointer;
+    cursor: grab;
+    /* the handle is dragged; the browser must not scroll or zoom on it */
+    touch-action: none;
   }
   .sheet-handle span {
     width: 40px;
@@ -1573,8 +1597,8 @@ select {
     border-radius: 999px;
     background: var(--border);
   }
-  .panel-body {
-    padding-top: 2px;
+  .panel-content {
+    padding-top: 0;
   }
   .footer {
     padding-bottom: 10px;
@@ -1584,9 +1608,12 @@ select {
     right: 10px;
   }
   .leaflet-bottom.leaflet-right {
-    bottom: 40%;
+    bottom: calc(46% + 4px);
   }
-  .sheet-open .leaflet-bottom.leaflet-right {
+  .sheet-peek .leaflet-bottom.leaflet-right {
+    bottom: 120px;
+  }
+  .sheet-full .leaflet-bottom.leaflet-right {
     display: none;
   }
 }
