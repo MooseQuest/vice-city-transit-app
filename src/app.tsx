@@ -48,7 +48,7 @@ export function App() {
     trackPageview();
     document.title = route.view === 'home' ? TITLES.home : `${TITLES[route.view] || route.id || 'VCT'} - VCT`;
     body.current?.scrollTo({ top: 0 });
-    if (route.view !== 'directions') ui.set({ selected: null });
+    if (route.view !== 'directions') ui.set({ selected: null, optionsOnMap: false });
     ui.set({ sheet: MAP_VIEWS.has(route.view) ? 'half' : 'full' });
   }, [route.view, route.id]);
   // opening a trip option starts at its summary, not where the list was scrolled to

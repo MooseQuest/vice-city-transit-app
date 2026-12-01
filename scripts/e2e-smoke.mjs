@@ -336,6 +336,45 @@ await check('district names do not overlap', phone, async (p) => {
   }
 });
 
+await check('trip options are drawn on the map and can be picked there', phone, async (p) => {
+  await p.goto(base + '/#/directions?from=place:vcia&to=district:washington-beach');
+  await p.waitForSelector('.itin-card');
+  await p.waitForSelector('.m-opt');
+  await p.waitForTimeout(800);
+  const cards = await p.locator('.itin-card').count();
+  const bubbles = await p.locator('.m-opt').count();
+  if (cards < 2) throw new Error(`expected several options for this trip, got ${cards}`);
+  if (bubbles !== cards) throw new Error(`${cards} options but ${bubbles} bubbles on the map`);
+  if ((await p.locator('.m-opt.is-on').count()) !== 1) throw new Error('exactly one option should be shown in color');
+  if ((await p.locator('path.m-alt').count()) < 1) throw new Error('the other options should be drawn in gray');
+  // every line in a bubble carries its mode symbol
+  const lines = await p.locator('.m-opt .m-opt-line').count();
+  const symbols = await p.locator('.m-opt .m-opt-line svg').count();
+  if (!lines || symbols !== lines) throw new Error(`bubble lines ${lines}, symbols ${symbols}`);
+  // first tap previews another option, the second opens it
+  await p.locator('.m-opt:not(.is-on)').first().click();
+  await p.waitForTimeout(300);
+  const previewed = await p.evaluate(() => document.querySelector('.itin-card.is-preview')?.closest('li')?.dataset.i);
+  if (previewed !== '1') throw new Error(`tapping option 2 on the map should preview it, previewed ${previewed}`);
+  if (/[?&]i=/.test(p.url())) throw new Error('the first tap should only preview');
+  await p.locator('.m-opt.is-on').click();
+  await p.waitForSelector('.step-ride');
+  if (!/[?&]i=1/.test(p.url())) throw new Error(`the second tap should open option 2: ${p.url()}`);
+  // the open trip labels each ride with its mode symbol and line
+  await p.waitForTimeout(500);
+  const rides = await p.locator('.step-ride').count();
+  const chips = await p.locator('.m-leg').count();
+  const chipSymbols = await p.locator('.m-leg svg').count();
+  if (chips !== rides || chipSymbols !== rides) throw new Error(`rides ${rides}, chips ${chips}, chip symbols ${chipSymbols}`);
+});
+
+await check('every line badge shows its mode symbol', desktop, async (p) => {
+  await p.goto(base + '/#/directions?from=place:vcia&to=district:washington-beach');
+  await p.waitForSelector('.itin-card .badge');
+  const missing = await p.evaluate(() => [...document.querySelectorAll('.badge')].filter((b) => !b.querySelector('svg')).map((b) => b.textContent));
+  if (missing.length) throw new Error(`badges without a symbol: ${missing.join(', ')}`);
+});
+
 await check('desktop first load centers the network beside the panel', desktop, async (p) => {
   await p.goto(base + '/');
   await p.waitForSelector('path.m-line');

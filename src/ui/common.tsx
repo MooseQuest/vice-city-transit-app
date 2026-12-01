@@ -6,7 +6,7 @@ import type { Line } from '../lib/types';
 export function LineBadge({ line, size = 'md' }: { line: Line; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <span class={`badge badge-${size} badge-${line.mode}`} data-color={line.color} ref={(el) => setBadgeColors(el, line)} title={`${MODE_LABEL[line.mode]} ${line.short}`}>
-      {line.mode !== 'bus' && <ModeIcon mode={line.mode} />}
+      <ModeIcon mode={line.mode} />
       <span>{line.short}</span>
     </span>
   );
@@ -23,10 +23,14 @@ export function colorRef(color: string) {
   return (el: HTMLElement | null) => el?.style.setProperty('--c', color);
 }
 
-const MODE_PATHS: Record<string, string> = {
-  bus: 'M6 4h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 11h16M8 18v2M16 18v2M7.5 14.5h.01M16.5 14.5h.01',
-  metro: 'M7 3h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM4 10h16M8 21l2-4M16 21l-2-4M8 13.5h.01M16 13.5h.01',
-  mover: 'M5 6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v9H5zM5 11h14M9 19l-2 2M15 19l2 2M3 19h18',
+/** 24x24 stroke icons for each way of getting around; also drawn on the map. */
+export const MODE_PATHS: Record<string, string> = {
+  // bus: boxy front with mirrors and wheels
+  bus: 'M6 4h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 11h16M8 18v2M16 18v2M7.5 14.5h.01M16.5 14.5h.01M2 7v3M22 7v3',
+  // metro (train): rounded-top train front on rails
+  metro: 'M6 16V9a6 6 0 0 1 12 0v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM6 11h12M9 14h.01M15 14h.01M9 17l-3 4M15 17l3 4',
+  // people mover (monorail): a car on a single beam
+  mover: 'M4 4h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 8h16M12 14v3M2 17h20M12 17v4',
   ferry: 'M3 17c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0M5 14l1-5h12l1 5M9 9V5h6v4',
   rail: 'M6 3h12v12H6zM6 9h12M8 19l-2 2M16 19l2 2M4 21h16M9 15v2M15 15v2',
   regional: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10H4zM4 11h16M7 19a1.5 1.5 0 1 0 0-3M17 19a1.5 1.5 0 1 0 0-3',
