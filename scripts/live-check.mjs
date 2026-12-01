@@ -77,6 +77,10 @@ await page.waitForTimeout(3000);
 const again = await page.evaluate(() => ({ lines: document.querySelectorAll('path.m-line').length, sw: navigator.serviceWorker?.controller ? 'controlled' : 'not controlled', csp: window.__csp }));
 console.log('  reload:', JSON.stringify(again));
 await page.screenshot({ path: join(outDir, `live-${engineName}-reload.png`), caret: 'initial' });
+// a missing file should be a 404, not the app page (see public/404.html)
+const missing = await page.request.get(new URL('/assets/vct-live-check-missing.js', url).href);
+const missingType = missing.headers()['content-type'] || '';
+console.log(`  missing asset: ${missing.status()} ${missingType}${missing.status() === 200 && missingType.includes('text/html') ? '  NOTE: answered with a page' : ''}`);
 await browser.close();
 const ok = diag.leaflet && diag.lines >= 15 && diag.water && diag.water[0] > 100 && again.lines >= 15;
 console.log(ok ? 'RESULT: map drawn' : 'RESULT: MAP NOT DRAWN');

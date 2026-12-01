@@ -3,6 +3,28 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.6] - 2026-12-01
+
+### Fixed
+- Right after a deploy, an edge server could briefly answer the app's new
+  script with the page itself, so the map did not load; the browser or the
+  service worker could then keep that wrong answer. Now:
+  - a small boot script notices when the app's script or stylesheet fails to
+    load, fetches it again past every cache and reloads once (at most once a
+    minute);
+  - the service worker only keeps answers of the right kind (a script for a
+    script, a page for a page) and starts a new cache, dropping anything the
+    old one kept;
+  - missing files get a real 404 page instead of the app.
+
+### Changed
+- The post-deploy live check tries each browser engine again 45 s later before
+  failing, and reports what a missing file returns.
+
+### Added
+- Browser smoke test: the app repairs itself when its script is answered with
+  a page.
+
 ## [1.0.5] - 2026-12-01
 
 ### Fixed

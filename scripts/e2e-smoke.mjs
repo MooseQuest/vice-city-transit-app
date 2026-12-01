@@ -37,12 +37,13 @@ console.log(`browser: ${engineName} ${browser.version()}`);
 const problems = [];
 let passed = 0;
 
-async function check(name, ctxOpts, fn) {
+async function check(name, ctxOpts, fn, expected = null) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   let listening = true;
   page.on('console', (m) => {
     if (!listening) return;
+    if (expected && expected.test(m.text())) return; // an error this check provokes on purpose
     if (m.type() === 'error') problems.push(`${name}: console error: ${m.text()}`);
     else if (m.type() === 'warning' && /security|policy|refused|blocked/i.test(m.text())) problems.push(`${name}: console warning: ${m.text()}`);
   });
@@ -341,6 +342,19 @@ await check('desktop first load centers the network beside the panel', desktop, 
   await p.waitForTimeout(500);
   assertCentered(await networkFraming(p), 'desktop');
 });
+
+await check('app repairs itself when its script is answered with a page (just after a deploy)', desktop, async (p) => {
+  // Right after a deploy an edge server can answer the new script with the page
+  // itself (text/html). The boot script should fetch it again and reload once.
+  let served = 0;
+  await p.route(/\/assets\/index-[^/]+\.js$/, async (r) => {
+    if (served++ === 0) return r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>VCT</title>' });
+    return r.continue();
+  });
+  await p.goto(base + '/');
+  await p.waitForSelector('path.m-line', { timeout: 15000 });
+  if (served < 2) throw new Error(`the script should have been fetched again, got ${served} request(s)`);
+}, /Failed to load module script|MIME type|Failed to load resource|module script/i);
 
 await check('PDF and static files are served', desktop, async (p) => {
   for (const path of ['/manifest.webmanifest', '/favicon.svg', '/og.png', '/.well-known/security.txt', ...(process.env.VCT_SKIP_PDF ? [] : ['/maps/vct-1050.pdf'])]) {

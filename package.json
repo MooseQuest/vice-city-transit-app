@@ -1,6 +1,6 @@
 {
   "name": "vice-city-transit",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "description": "VCT - an unofficial, fan-made trip planner and map for the Vice City transit system in Grand Theft Auto VI.",
   "license": "MIT",

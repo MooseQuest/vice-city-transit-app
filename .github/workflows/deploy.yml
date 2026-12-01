@@ -57,10 +57,19 @@ jobs:
         if: ${{ env.CF_TOKEN != '' }}
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        # A new deployment can take a little while to reach every edge server, and
+        # meanwhile a page can be new while its script is not there yet. Check
+        # each engine, and if the map does not draw, check once more a bit later;
+        # a second failure fails the deploy.
         run: |
           sleep 20
-          VCT_BROWSER=webkit node scripts/live-check.mjs
-          VCT_BROWSER=chromium node scripts/live-check.mjs
+          for engine in webkit chromium; do
+            VCT_BROWSER=$engine node scripts/live-check.mjs || {
+              echo "::warning::$engine: map not drawn on the first check; checking again in 45 s"
+              sleep 45
+              VCT_BROWSER=$engine node scripts/live-check.mjs
+            }
+          done
       - name: Deploy skipped
         if: ${{ env.CF_TOKEN == '' }}
         env:
