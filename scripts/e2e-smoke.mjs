@@ -267,6 +267,74 @@ await check('phone first load centers the network above the sheet', { ...phone, 
   if (!Array.isArray(d.lineBox) || d.lineBox[0] + d.lineBox[1] < 50) throw new Error(`transit lines lost after zoom and pan: ${JSON.stringify(d.lineBox)}`);
 });
 
+await check('phone sheet drags between peek, half and full', phone, async (p) => {
+  await p.goto(base + '/');
+  await p.waitForSelector('.app.sheet-half');
+  const drag = async (dy) => {
+    const h = await p.locator('.sheet-handle').boundingBox();
+    const x = h.x + h.width / 2, y = h.y + h.height / 2;
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x, y + dy, { steps: 10 });
+    await p.mouse.up();
+    await p.waitForTimeout(400);
+  };
+  await drag(-260);
+  await p.waitForSelector('.app.sheet-full', { timeout: 2000 });
+  await drag(500);
+  await p.waitForSelector('.app.sheet-peek', { timeout: 2000 });
+  await p.click('.sheet-handle');
+  await p.waitForSelector('.app.sheet-half', { timeout: 2000 });
+  // the page itself never scrolls; only the sheet and the map move
+  const scroll = await p.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
+  if (scroll[0] > 0 || scroll[1] > 0) throw new Error(`the page scrolls: ${scroll}`);
+});
+
+await check('phone trip is framed above the sheet', phone, async (p) => {
+  await p.goto(base + '/#/directions?from=place:sahara-arena&to=district:ocean-beach');
+  await p.waitForSelector('.itin-card');
+  await p.click('.itin-card >> nth=0');
+  await p.waitForSelector('.step-ride');
+  await p.waitForTimeout(1500); // the fit glides once the sheet settles
+  const r = await p.evaluate(() => {
+    const map = document.querySelector('.map').getBoundingClientRect();
+    const sheetTop = document.querySelector('.panel').getBoundingClientRect().top;
+    const legs = [...document.querySelectorAll('path.m-itin-ride, path.m-itin-walk')].map((e) => e.getBoundingClientRect()).filter((b) => b.width + b.height > 0);
+    return { legs: legs.length, inView: legs.filter((b) => b.top >= map.top - 2 && b.bottom <= sheetTop + 2 && b.left >= map.left - 2 && b.right <= map.right + 2).length, scrollTop: document.querySelector('.panel-body').scrollTop };
+  });
+  if (!r.legs || r.inView !== r.legs) throw new Error(`trip is not fully in the visible map: ${JSON.stringify(r)}`);
+  if (r.scrollTop !== 0) throw new Error(`the trip should open at its summary, panel is scrolled to ${r.scrollTop}`);
+});
+
+await check('phone form fields never trigger iOS zoom', phone, async (p) => {
+  for (const url of ['/', '/#/directions', '/#/settings', '/#/report?stop=st-downtown']) {
+    await p.goto(base + url);
+    await p.waitForSelector('input, select');
+    const small = await p.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]), select, textarea')].map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((f) => f < 16));
+    if (small.length) throw new Error(`${url}: form text below 16px makes iOS zoom in: ${small}`);
+  }
+});
+
+await check('district names do not overlap', phone, async (p) => {
+  await p.goto(base + '/');
+  await p.waitForSelector('.m-label span');
+  for (let step = 0; step < 3; step++) {
+    await p.waitForTimeout(600);
+    const clash = await p.evaluate(() => {
+      const r = [...document.querySelectorAll('.m-label:not(.m-declutter) span')].map((e) => ({ t: e.textContent, b: e.getBoundingClientRect() }));
+      for (let i = 0; i < r.length; i++)
+        for (let j = i + 1; j < r.length; j++) {
+          const a = r[i].b, b = r[j].b;
+          const w = Math.min(a.right, b.right) - Math.max(a.left, b.left) - 2, h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) - 4;
+          if (w > 0 && h > 0) return `${r[i].t} / ${r[j].t}`;
+        }
+      return null;
+    });
+    if (clash) throw new Error(`labels overlap at zoom step ${step}: ${clash}`);
+    await p.click('.leaflet-control-zoom-in');
+  }
+});
+
 await check('desktop first load centers the network beside the panel', desktop, async (p) => {
   await p.goto(base + '/');
   await p.waitForSelector('path.m-line');

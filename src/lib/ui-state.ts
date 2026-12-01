@@ -5,6 +5,7 @@ import { createStore } from './store';
 import type { Endpoint, Itinerary, Mode } from './types';
 
 export type MapStyle = 'maps' | 'poster' | 'dark';
+export type SheetSize = 'peek' | 'half' | 'full';
 export type PickTarget = 'from' | 'to' | null;
 
 export interface UiState {
@@ -21,7 +22,8 @@ export interface UiState {
   modes: Record<Mode, boolean>;
   clock: ClockState | null;
   etaOverrides: { stopId: string; lineId: string; etaMin: number }[];
-  sheetExpanded: boolean;
+  /** phone bottom sheet: a sliver, half the map, or nearly full screen */
+  sheet: SheetSize;
   /** bumps to ask the map to fit the current selection */
   fitToken: number;
 }
@@ -48,7 +50,7 @@ export const ui = createStore<UiState>({
   modes: load('modes', { bus: true, metro: true, mover: true, ferry: true, rail: true, regional: true }),
   clock: getClock(),
   etaOverrides: [],
-  sheetExpanded: false,
+  sheet: 'half',
   fitToken: 0,
 });
 

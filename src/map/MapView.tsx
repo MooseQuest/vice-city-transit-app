@@ -70,6 +70,11 @@ class MapController {
   lineLayers = new Map<string, { casing: L.Polyline; stroke: L.Polyline; line: Line }>();
   stopLayer = L.layerGroup();
   stationLayer = L.layerGroup();
+  /** station markers in drawing priority: interchanges first */
+  stations: { marker: L.Marker; lines: number; rank: number }[] = [];
+  /** district label markers; busier districts claim their spot first */
+  labels: { marker: L.Marker; island: boolean; stops: number }[] = [];
+  declutterFrame = 0;
   placeLayer = L.layerGroup();
   labelLayer = L.layerGroup();
   itinLayer = L.layerGroup();
@@ -101,6 +106,15 @@ class MapController {
     });
     this.map = map;
     L.control.zoom({ position: 'bottomright', zoomInTitle: 'Zoom in', zoomOutTitle: 'Zoom out' }).addTo(map);
+    // The zoom buttons zoom around the middle of the map you can see, not the
+    // middle of the container, half of which can be under the phone sheet.
+    const zoomBy = (d: number) => {
+      const { paddingTopLeft: tl, paddingBottomRight: br } = this.framePadding(0);
+      const size = map.getSize();
+      return map.setZoomAround(L.point((tl[0] + size.x - br[0]) / 2, (tl[1] + size.y - br[1]) / 2), map.getZoom() + d);
+    };
+    map.zoomIn = (d = map.options.zoomDelta ?? 1) => zoomBy(d);
+    map.zoomOut = (d = map.options.zoomDelta ?? 1) => zoomBy(-d);
     for (const [name, z] of [['water', 210], ['roads', 300], ['lines', 410], ['labels', 450], ['stops', 620], ['places', 630], ['itin', 650], ['pins', 700]] as const) {
       map.createPane(name).style.zIndex = String(z);
     }
@@ -126,15 +140,16 @@ class MapController {
     for (const ev of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) {
       host.addEventListener(ev, () => (this.userMoved = true), { passive: true });
     }
-    const refit = () => {
+    const refit = (animate = false) => {
       if (!this.hasSize() || (this.userMoved && this.viewValid())) return;
-      if (this.lastFit === 'selection' && this.viewValid()) this.fit(false);
-      else this.fitInitial();
+      if (this.lastFit === 'selection' && this.viewValid()) this.fit(animate);
+      else this.fitInitial(animate);
     };
-    // Safari animates the sheet's percentage height after a viewport change, and
-    // can start that animation a frame or two late, so the sheet is watched too:
-    // for a moment after the map resizes, the framing follows the sheet until it
-    // stops moving.
+    // The sheet is watched too. When it is dragged to a new height, or when
+    // Safari animates it after a viewport change (sometimes starting a frame or
+    // two late), the framing follows once it stops moving, until the rider
+    // moves the map. Right after a viewport change that refit is instant;
+    // otherwise it glides.
     const panel = document.querySelector('.panel');
     let settleUntil = 0;
     let settleTimer = 0;
@@ -142,9 +157,11 @@ class MapController {
       if (!this.hasSize()) return;
       const moved = this.userMoved && this.viewValid();
       if (!entries.some((e) => e.target === host)) {
-        if (!moved && performance.now() < settleUntil) {
+        // a full-height sheet leaves no map worth framing; refit when it comes back down
+        if (!moved && !panel?.classList.contains('is-dragging') && !document.querySelector('.app.sheet-full')) {
+          const instant = performance.now() < settleUntil;
           window.clearTimeout(settleTimer);
-          settleTimer = window.setTimeout(refit, 120);
+          settleTimer = window.setTimeout(() => refit(!instant), 120);
         }
         return;
       }
@@ -166,6 +183,7 @@ class MapController {
   }
 
   destroy() {
+    cancelAnimationFrame(this.declutterFrame);
     this.unsub();
     this.map.remove();
   }
@@ -197,10 +215,18 @@ class MapController {
       if (panel.width >= host.width * 0.9) br = [margin, Math.max(margin, Math.round(host.bottom - panel.top) + margin)];
       else tl = [Math.max(margin, Math.round(panel.right - host.left) + margin), margin];
     }
-    // padding larger than the window would make Leaflet compute a negative scale
-    if (host.width - tl[0] - br[0] < 80) { tl = [margin, tl[1]]; br = [margin, br[1]]; }
-    if (host.height - tl[1] - br[1] < 80) { tl = [tl[0], margin]; br = [br[0], margin]; }
-    return { paddingTopLeft: tl, paddingBottomRight: br };
+    // Padding larger than the window would make Leaflet compute a negative scale.
+    // When the clear area is small, give up the margin before the panel's share,
+    // so the framed area still lands where it can be seen.
+    const fit = (size: number, a: number, b: number): [number, number] => {
+      if (size - a - b >= 80) return [a, b];
+      const pa = Math.max(0, a - margin), pb = Math.max(0, b - margin);
+      if (size - pa - pb - 8 >= 40) return [pa + 4, pb + 4];
+      return [margin, margin];
+    };
+    const [l, r] = fit(host.width, tl[0], br[0]);
+    const [t, b] = fit(host.height, tl[1], br[1]);
+    return { paddingTopLeft: [l, t], paddingBottomRight: [r, b] };
   }
 
   /**
@@ -229,11 +255,16 @@ class MapController {
   }
 
   /** Frame the whole network in the visible part of the map. Never runs on a 0x0 container. */
-  fitInitial() {
+  fitInitial(animate = false) {
     if (!this.hasSize()) return;
     this.lastFit = 'initial';
     this.freePan();
-    this.map.fitBounds(L.latLngBounds(INITIAL_VIEW.map(ll)), { ...this.framePadding(12), animate: false });
+    const b = L.latLngBounds(INITIAL_VIEW.map(ll));
+    if (animate && this.viewValid()) {
+      this.map.flyToBounds(b, { ...this.framePadding(12), duration: 0.45 }); // the pan limit returns on zoomend
+      return;
+    }
+    this.map.fitBounds(b, { ...this.framePadding(12), animate: false });
     if (!this.viewValid()) this.map.setView(ll([400, 500]), 0, { animate: false });
     this.updatePanLimit();
   }
@@ -309,6 +340,7 @@ class MapController {
         m.bindTooltip(s.name, { direction: 'top', offset: [0, -8], className: 'm-tip' });
         m.on('click', () => navigate('stop', s.id));
         this.stationLayer.addLayer(m);
+        this.stations.push({ marker: m, lines: s.lines.length, rank: modeRank(s.kind) });
       }
     }
   }
@@ -329,10 +361,72 @@ class MapController {
   }
 
   drawLabels() {
+    const stopsIn = new Map<string, number>();
+    for (const s of net.stops) if (s.district) stopsIn.set(s.district, (stopsIn.get(s.district) || 0) + 1);
     for (const d of net.districts) {
       const icon = L.divIcon({ className: `m-label${d.island ? ' m-label-island' : ''}`, html: `<span>${escapeHtml(d.label || d.name)}</span>`, iconSize: [0, 0] });
-      this.labelLayer.addLayer(L.marker(ll(d.at), { icon, pane: 'labels', interactive: false, keyboard: false }));
+      const marker = L.marker(ll(d.at), { icon, pane: 'labels', interactive: false, keyboard: false });
+      this.labelLayer.addLayer(marker);
+      this.labels.push({ marker, island: !!d.island, stops: stopsIn.get(d.id) || 0 });
     }
+  }
+
+  /**
+   * Hide what would overlap something more important at this zoom: stations
+   * give way to busier stations, district names give way to stations and to
+   * each other (mainland before islands, busier districts first), moving just
+   * off their spot before they hide. Overlaps depend only on the zoom, so this
+   * runs after each zoom and after the map style changes its fonts.
+   */
+  declutter() {
+    cancelAnimationFrame(this.declutterFrame);
+    this.declutterFrame = requestAnimationFrame(() => {
+      type Box = { l: number; t: number; r: number; b: number };
+      const placed: Box[] = [];
+      const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+      const scale = Number(this.map.getContainer().style.getPropertyValue('--station-scale')) || 1;
+      const half = 8 * scale + 1;
+      const order = [...this.stations].sort((a, b) => b.lines - a.lines || a.rank - b.rank);
+      for (const { marker } of order) {
+        const el = marker.getElement();
+        if (!el) continue;
+        const p = this.map.latLngToLayerPoint(marker.getLatLng());
+        const box = { l: p.x - half, t: p.y - half, r: p.x + half, b: p.y + half };
+        const area = (2 * half) ** 2;
+        // two stations may touch, but not sit mostly on top of each other
+        const hide = placed.some((o) => overlap(box, o) > area * 0.3);
+        el.classList.toggle('m-declutter', hide);
+        if (!hide) placed.push(box);
+      }
+      // labels are sized by CSS, so measure them; one layout pass for all
+      const origin = this.map.getContainer().getBoundingClientRect();
+      const layerOrigin = this.map.containerPointToLayerPoint([0, 0]);
+      const labels = [...this.labels].sort((a, b) => Number(a.island) - Number(b.island) || b.stops - a.stops);
+      const rects = labels.map(({ marker }) => marker.getElement()?.querySelector('span')?.getBoundingClientRect());
+      labels.forEach(({ marker }, i) => {
+        const el = marker.getElement();
+        const span = el?.querySelector('span');
+        const r = rects[i];
+        if (!el || !span || !r || r.width === 0) return;
+        // where the name sits now, without any earlier nudge
+        const dx0 = parseFloat(span.style.getPropertyValue('--dx')) || 0;
+        const dy0 = parseFloat(span.style.getPropertyValue('--dy')) || 0;
+        // trim the text box a little: names may touch, they may not run into each other
+        const base = { l: r.left - origin.left + layerOrigin.x + 1 - dx0, t: r.top - origin.top + layerOrigin.y + 2 - dy0, r: r.right - origin.left + layerOrigin.x - 1 - dx0, b: r.bottom - origin.top + layerOrigin.y - 2 - dy0 };
+        // try the name on its spot, then just above, below, right and left of it
+        const w = r.width, h = r.height;
+        const spots: [number, number][] = [[0, 0], [0, -(h + 2)], [0, h + 2], [w / 2 + 10, 0], [-(w / 2 + 10), 0]];
+        const spot = spots.find(([dx, dy]) => {
+          const box = { l: base.l + dx, t: base.t + dy, r: base.r + dx, b: base.b + dy };
+          return !placed.some((o) => overlap(box, o) > 4);
+        });
+        el.classList.toggle('m-declutter', !spot);
+        if (!spot) return;
+        span.style.setProperty('--dx', `${spot[0]}px`);
+        span.style.setProperty('--dy', `${spot[1]}px`);
+        placed.push({ l: base.l + spot[0], t: base.t + spot[1], r: base.r + spot[0], b: base.b + spot[1] });
+      });
+    });
   }
 
   // ------------------------------------------------------------ behavior
@@ -363,6 +457,8 @@ class MapController {
     });
     host.classList.toggle('m-show-places', z >= 1);
     host.classList.toggle('m-show-place-names', z >= 2);
+    host.style.setProperty('--station-scale', String(Math.max(0.6, Math.min(1, 0.85 + z * 0.15))));
+    this.declutter();
   }
 
   onClick(e: L.LeafletMouseEvent) {
@@ -404,7 +500,10 @@ class MapController {
     const s = ui.get();
     const prev = this.last;
     const host = this.map.getContainer();
-    if (force || prev.mapStyle !== s.mapStyle) host.dataset.style = s.mapStyle;
+    if (force || prev.mapStyle !== s.mapStyle) {
+      host.dataset.style = s.mapStyle;
+      this.declutter(); // the poster style uses heavier label type
+    }
     host.classList.toggle('m-picking', !!s.pick);
 
     const itin = s.selected != null ? s.results[s.selected] : null;

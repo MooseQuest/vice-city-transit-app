@@ -6,7 +6,7 @@ import { nowGameMin } from './lib/clock';
 import { clockTime } from './lib/format';
 import { useRoute, type Route } from './lib/route';
 import { useStore } from './lib/store';
-import { ui } from './lib/ui-state';
+import { ui, type SheetSize } from './lib/ui-state';
 import { MapView } from './map/MapView';
 import { About, Privacy } from './ui/About';
 import { Icon, Link } from './ui/common';
@@ -36,24 +36,32 @@ const TITLES: Record<string, string> = {
   settings: 'Settings',
 };
 
+/** Views about a place on the map open the phone sheet at half height so the map stays usable. */
+const MAP_VIEWS = new Set<Route['view']>(['home', 'directions', 'line', 'stop', 'place']);
+
 export function App() {
   const route = useRoute();
-  const expanded = useStore(ui, (s) => s.sheetExpanded);
+  const sheet = useStore(ui, (s) => s.sheet);
   const pick = useStore(ui, (s) => s.pick);
-  const panel = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     trackPageview();
     document.title = route.view === 'home' ? TITLES.home : `${TITLES[route.view] || route.id || 'VCT'} - VCT`;
-    panel.current?.scrollTo({ top: 0 });
+    body.current?.scrollTo({ top: 0 });
     if (route.view !== 'directions') ui.set({ selected: null });
-    if (route.view !== 'home') ui.set({ sheetExpanded: true });
+    ui.set({ sheet: MAP_VIEWS.has(route.view) ? 'half' : 'full' });
   }, [route.view, route.id]);
+  // opening a trip option starts at its summary, not where the list was scrolled to
+  const option = route.params.get('i');
   useEffect(() => {
-    if (pick) ui.set({ sheetExpanded: false });
+    body.current?.scrollTo({ top: 0 });
+  }, [option]);
+  useEffect(() => {
+    if (pick) ui.set({ sheet: 'peek' });
   }, [pick]);
   const active = route.view === 'line' ? 'lines' : route.view === 'stop' || route.view === 'place' ? '' : route.view;
   return (
-    <div class={`app${expanded ? ' sheet-open' : ''}`}>
+    <div class={`app sheet-${sheet}`}>
       <a class="skip-link" href="#panel">
         Skip to content
       </a>
@@ -80,18 +88,89 @@ export function App() {
       </header>
       <main class="main">
         <MapView />
-        <aside class="panel" id="panel" aria-label="Trip planner" ref={panel} tabIndex={-1}>
-          <button type="button" class="sheet-handle" aria-label={expanded ? 'Collapse panel' : 'Expand panel'} aria-expanded={expanded} onClick={() => ui.set({ sheetExpanded: !expanded })}>
-            <span />
-          </button>
-          <div class="panel-body">
-            <View route={route} />
+        <aside class="panel" id="panel" aria-label="Trip planner" tabIndex={-1}>
+          <SheetHandle sheet={sheet} />
+          <div class="panel-body" ref={body}>
+            <div class="panel-content">
+              <View route={route} />
+            </div>
+            <Footer />
           </div>
-          <Footer />
         </aside>
         <MapLegend />
       </main>
     </div>
+  );
+}
+
+/**
+ * Phone sheet heights. Keep in sync with the .sheet-* rules in styles.css:
+ * peek is in px, half and full are fractions of the area under the top bar.
+ */
+const SHEET_PEEK_PX = 112;
+const SHEET_FRACTION = { half: 0.46, full: 0.9 } as const;
+
+/** Drag handle for the phone sheet: drag to resize (it snaps to peek, half or full), tap to step. */
+function SheetHandle({ sheet }: { sheet: SheetSize }) {
+  const drag = useRef<{ y0: number; h0: number; t0: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const panelOf = (el: EventTarget | null) => (el as HTMLElement).closest('.panel') as HTMLElement;
+  const onDown = (e: PointerEvent) => {
+    const panel = panelOf(e.currentTarget);
+    drag.current = { y0: e.clientY, h0: panel.getBoundingClientRect().height, t0: performance.now(), moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dy = e.clientY - d.y0;
+    if (!d.moved && Math.abs(dy) < 6) return;
+    d.moved = true;
+    const panel = panelOf(e.currentTarget);
+    const room = panel.parentElement!.clientHeight;
+    const h = Math.max(SHEET_PEEK_PX * 0.6, Math.min(room * 0.95, d.h0 - dy));
+    panel.style.setProperty('--sheet-drag-h', `${Math.round(h)}px`);
+    panel.classList.add('is-dragging');
+  };
+  const onUp = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !d.moved) return;
+    dragged.current = true; // the click that follows a drag is not a tap
+    const panel = panelOf(e.currentTarget);
+    const room = panel.parentElement!.clientHeight;
+    const h = panel.getBoundingClientRect().height;
+    // a flick carries on in its direction: project where the sheet would come to rest
+    const velocity = (d.y0 - e.clientY) / Math.max(1, performance.now() - d.t0); // px per ms, up is positive
+    const target = h + velocity * 180;
+    const snaps: [SheetSize, number][] = [['peek', SHEET_PEEK_PX], ['half', room * SHEET_FRACTION.half], ['full', room * SHEET_FRACTION.full]];
+    const [next] = snaps.reduce((a, b) => (Math.abs(b[1] - target) < Math.abs(a[1] - target) ? b : a));
+    panel.classList.remove('is-dragging');
+    panel.style.removeProperty('--sheet-drag-h');
+    ui.set({ sheet: next });
+    track('sheet_resized', { to: next, via: 'drag' });
+  };
+  const onClick = () => {
+    if (dragged.current) {
+      dragged.current = false;
+      return;
+    }
+    const next: SheetSize = sheet === 'full' ? 'half' : sheet === 'half' ? 'full' : 'half';
+    ui.set({ sheet: next });
+  };
+  return (
+    <button
+      type="button"
+      class="sheet-handle"
+      aria-label={sheet === 'full' ? 'Show more map' : 'Show more of the panel'}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      onClick={onClick}
+    >
+      <span />
+    </button>
   );
 }
 
