@@ -89,7 +89,8 @@ describe('planner', () => {
       if (!r.length) failures.push(`${a.id}->${b.id}`);
     }
     expect(failures).toEqual([]);
-  });
+    // 870 plans: 2-4 s on CI runners (5 s on a slow machine), over the 5 s default
+  }, 30_000);
 });
 
 describe('walking', () => {

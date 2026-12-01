@@ -3,6 +3,19 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.8] - 2026-12-01
+
+### Changed
+- Preact 11. Its stricter, ARIA-aware types reject `role="combobox"` on a
+  `type="search"` input, so the place search box is now a text input with the
+  combobox role (as in the WAI-ARIA combobox pattern) and `enterkeyhint=search`,
+  so phone keyboards still show a Search key. No visible change otherwise.
+
+### Fixed
+- The planner test that plans between every pair of districts (870 trips)
+  takes 2-4 s on CI runners, close to the 5 s default timeout; it now has a
+  30 s timeout so it cannot fail at random on a slow runner.
+
 ## [1.0.7] - 2026-12-01
 
 ### Added

@@ -637,9 +637,6 @@ select {
   font-size: 15px;
   outline: none;
 }
-.searchbox input::-webkit-search-cancel-button {
-  display: none;
-}
 .sb-marker {
   margin-left: 10px;
   width: 20px;
