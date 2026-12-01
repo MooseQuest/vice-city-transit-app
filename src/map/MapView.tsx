@@ -413,12 +413,13 @@ class MapController {
         const dy0 = parseFloat(span.style.getPropertyValue('--dy')) || 0;
         // trim the text box a little: names may touch, they may not run into each other
         const base = { l: r.left - origin.left + layerOrigin.x + 1 - dx0, t: r.top - origin.top + layerOrigin.y + 2 - dy0, r: r.right - origin.left + layerOrigin.x - 1 - dx0, b: r.bottom - origin.top + layerOrigin.y - 2 - dy0 };
-        // try the name on its spot, then just above, below, right and left of it
-        const w = r.width, h = r.height;
-        const spots: [number, number][] = [[0, 0], [0, -(h + 2)], [0, h + 2], [w / 2 + 10, 0], [-(w / 2 + 10), 0]];
+        // try the name on its spot, then just above, below, right and left of
+        // it, then the corners, then a line further up or down
+        const w = r.width, h = r.height, sx = w / 2 + 10, sy = h + 2;
+        const spots: [number, number][] = [[0, 0], [0, -sy], [0, sy], [sx, 0], [-sx, 0], [sx, -sy], [-sx, -sy], [sx, sy], [-sx, sy], [0, -2 * sy], [0, 2 * sy]];
         const spot = spots.find(([dx, dy]) => {
           const box = { l: base.l + dx, t: base.t + dy, r: base.r + dx, b: base.b + dy };
-          return !placed.some((o) => overlap(box, o) > 4);
+          return !placed.some((o) => overlap(box, o) > 0);
         });
         el.classList.toggle('m-declutter', !spot);
         if (!spot) return;
