@@ -69,9 +69,12 @@ export function Directions({ route }: { route: Route }) {
   }, [from && endpointRef(from), to && endpointRef(to), modes, overrides, clock?.setAt]);
 
   useEffect(() => {
-    ui.set({ selected: selected != null && results[selected] ? selected : results.length ? 0 : null });
+    // In the list every option is drawn on the map and `selected` is the one
+    // previewed (the best one to start with); with ?i= one trip is open.
+    ui.set({ selected: selected != null && results[selected] ? selected : results.length ? 0 : null, optionsOnMap: selected == null && results.length > 0 });
     requestFit();
   }, [selected, results]);
+  const preview = useStore(ui, (s) => s.selected);
 
   const setEnd = (which: 'from' | 'to', ep: Endpoint) => {
     const s = ui.get();
@@ -136,7 +139,6 @@ export function Directions({ route }: { route: Route }) {
           );
         })}
       </div>
-      <DepartRow />
       {!from || !to ? (
         <Hints />
       ) : results.length === 0 ? (
@@ -144,14 +146,21 @@ export function Directions({ route }: { route: Route }) {
       ) : (
         <ol class="itin-list" aria-label="Suggested routes">
           {results.map((it, i) => (
-            <li key={it.id}>
-              <Link class="itin-card" view="directions" params={dirParams(from, to, { i: String(i) })} ariaLabel={`Option ${i + 1}: ${gameDuration(it.minutes)} in game`}>
+            // hovering or focusing an option previews it on the map
+            <li key={it.id} data-i={String(i)} onMouseEnter={() => ui.set({ selected: i })} onFocusCapture={() => ui.set({ selected: i })}>
+              <Link
+                class={`itin-card${results.length > 1 && i === preview ? ' is-preview' : ''}`}
+                view="directions"
+                params={dirParams(from, to, { i: String(i) })}
+                ariaLabel={`Option ${i + 1}: ${gameDuration(it.minutes)} in game`}
+              >
                 <ItinSummary it={it} />
               </Link>
             </li>
           ))}
         </ol>
       )}
+      <DepartRow />
       {from && to && results.length > 0 && <p class="fineprint">Times are estimates in in-game minutes (1 in-game minute is about 6 real seconds). Waits assume half the estimated headway. Report the ETAs you see at stops to make these better.</p>}
     </div>
   );

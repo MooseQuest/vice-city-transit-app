@@ -9,7 +9,9 @@ import { track } from '../lib/analytics';
 import { lineById, net, pointEndpoint, stopById } from '../lib/net';
 import { navigate } from '../lib/route';
 import { ui, type UiState } from '../lib/ui-state';
-import type { Line, Pt } from '../lib/types';
+import type { Itinerary, Line, Pt } from '../lib/types';
+import { gameDuration } from '../lib/format';
+import { MODE_PATHS } from '../ui/common';
 
 const ll = (p: Pt): L.LatLngExpression => [-p[1], p[0]];
 const toPt = (l: L.LatLng): Pt => [l.lng, -l.lat];
@@ -75,6 +77,10 @@ class MapController {
   /** district label markers; busier districts claim their spot first */
   labels: { marker: L.Marker; island: boolean; stops: number }[] = [];
   declutterFrame = 0;
+  /** option bubbles, leg chips and A/B pins: drawn on top, never hidden, names keep off them */
+  tripMarkers: L.Marker[] = [];
+  /** option bubbles with their candidate spots, best first; the previewed option first */
+  bubbles: { marker: L.Marker; spots: Pt[]; on: boolean }[] = [];
   placeLayer = L.layerGroup();
   labelLayer = L.layerGroup();
   itinLayer = L.layerGroup();
@@ -115,7 +121,7 @@ class MapController {
     };
     map.zoomIn = (d = map.options.zoomDelta ?? 1) => zoomBy(d);
     map.zoomOut = (d = map.options.zoomDelta ?? 1) => zoomBy(-d);
-    for (const [name, z] of [['water', 210], ['roads', 300], ['lines', 410], ['labels', 450], ['stops', 620], ['places', 630], ['itin', 650], ['pins', 700]] as const) {
+    for (const [name, z] of [['water', 210], ['roads', 300], ['lines', 410], ['labels', 450], ['stops', 620], ['places', 630], ['itin', 650], ['triplabels', 680], ['pins', 700]] as const) {
       map.createPane(name).style.zIndex = String(z);
     }
     map.getPane('labels')!.style.pointerEvents = 'none';
@@ -381,9 +387,20 @@ class MapController {
   declutter() {
     cancelAnimationFrame(this.declutterFrame);
     this.declutterFrame = requestAnimationFrame(() => {
+      this.placeBubbles();
       type Box = { l: number; t: number; r: number; b: number };
       const placed: Box[] = [];
       const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+      // option bubbles, leg chips and the A/B pins come first and always show
+      const origin0 = this.map.getContainer().getBoundingClientRect();
+      const lo = this.map.containerPointToLayerPoint([0, 0]);
+      const fixed: L.Marker[] = [...this.tripMarkers];
+      this.pinLayer.eachLayer((l) => { fixed.push(l as L.Marker); });
+      for (const m of fixed) {
+        const el = m.getElement()?.firstElementChild ?? m.getElement();
+        const r = el?.getBoundingClientRect();
+        if (r && r.width > 0) placed.push({ l: r.left - origin0.left + lo.x, t: r.top - origin0.top + lo.y, r: r.right - origin0.left + lo.x, b: r.bottom - origin0.top + lo.y });
+      }
       const scale = Number(this.map.getContainer().style.getPropertyValue('--station-scale')) || 1;
       const half = 8 * scale + 1;
       const order = [...this.stations].sort((a, b) => b.lines - a.lines || a.rank - b.rank);
@@ -509,7 +526,7 @@ class MapController {
 
     const itin = s.selected != null ? s.results[s.selected] : null;
     const highlight = s.highlightLine;
-    if (force || prev.results !== s.results || prev.selected !== s.selected || prev.highlightLine !== highlight || prev.modes !== s.modes) {
+    if (force || prev.results !== s.results || prev.selected !== s.selected || prev.optionsOnMap !== s.optionsOnMap || prev.highlightLine !== highlight || prev.modes !== s.modes) {
       const dimAll = !!itin || !!highlight;
       for (const { casing, stroke, line } of this.lineLayers.values()) {
         const active = highlight ? line.id === highlight : itin ? itin.lineIds.includes(line.id) : true;
@@ -525,10 +542,13 @@ class MapController {
         if (highlight && line.id === highlight) stroke.bringToFront();
       }
       host.classList.toggle('m-has-itin', !!itin);
-      this.drawItinerary(itin);
+      this.drawTrips(s);
       this.drawHighlightStops(highlight);
     }
-    if (force || prev.from !== s.from || prev.to !== s.to) this.drawPins();
+    if (force || prev.from !== s.from || prev.to !== s.to) {
+      this.drawPins();
+      this.declutter();
+    }
     if (prev.focusStop !== s.focusStop || prev.focusPlace !== s.focusPlace || force) this.drawFocus();
     if (prev.fitToken !== s.fitToken && !force) this.fit();
     this.last = { ...s };
@@ -573,9 +593,35 @@ class MapController {
     }
   }
 
-  drawItinerary(itin: UiState['results'][number] | null) {
+  /**
+   * Trips on the map. In the directions list every option is drawn: the one
+   * previewed in its line colors, the others in gray, each with a bubble that
+   * shows its lines (with their mode symbol) and duration. Tap a gray route or
+   * a bubble to preview it, tap the previewed bubble to open it. With one trip
+   * open, each ride is labeled with its mode symbol and line.
+   */
+  drawTrips(s: UiState) {
     this.itinLayer.clearLayers();
-    if (!itin) return;
+    for (const m of this.tripMarkers) m.remove();
+    this.tripMarkers = [];
+    this.bubbles = [];
+    const current = s.selected != null ? s.results[s.selected] : null;
+    const options = s.optionsOnMap ? s.results : [];
+    options.forEach((it, i) => {
+      if (i !== s.selected) this.drawAlternative(it, i);
+    });
+    if (current) this.drawRoute(current);
+    if (options.length) {
+      // bubbles keep away from the A/B pins and from each other
+      const avoid: Pt[] = [s.from?.pos, s.to?.pos].filter((p): p is Pt => !!p);
+      options.forEach((it, i) => avoid.push(this.drawOptionBubble(it, i, i === s.selected, options, avoid)));
+    } else if (current) {
+      for (const leg of current.legs) if (leg.kind === 'ride') this.drawLegChip(leg.lineId, leg.path);
+    }
+    this.declutter();
+  }
+
+  drawRoute(itin: Itinerary) {
     for (const leg of itin.legs) {
       if (leg.path.length < 2) continue;
       const latlngs = leg.path.map(ll);
@@ -596,11 +642,147 @@ class MapController {
     }
   }
 
+  /** Another option, in gray and underneath; a wide invisible stroke makes it easy to tap. */
+  drawAlternative(itin: Itinerary, index: number) {
+    for (const leg of itin.legs) {
+      if (leg.path.length < 2) continue;
+      const latlngs = leg.path.map(ll);
+      const opts = { pane: 'itin', lineCap: 'round', lineJoin: 'round' } as const;
+      if (leg.kind === 'walk') {
+        this.itinLayer.addLayer(L.polyline(latlngs, { ...opts, className: 'm-alt-walk', interactive: false }));
+      } else {
+        this.itinLayer.addLayer(L.polyline(latlngs, { ...opts, className: 'm-alt-casing', interactive: false }));
+        this.itinLayer.addLayer(L.polyline(latlngs, { ...opts, className: 'm-alt', interactive: false }));
+      }
+      const hit = L.polyline(latlngs, { ...opts, className: 'm-alt-hit', weight: 18 });
+      hit.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        this.pickOption(index);
+      });
+      this.itinLayer.addLayer(hit);
+    }
+  }
+
+  drawOptionBubble(itin: Itinerary, index: number, on: boolean, all: Itinerary[], avoid: Pt[]): Pt {
+    const rides = itin.legs.filter((l) => l.kind === 'ride');
+    const shown = rides.slice(0, 3);
+    const parts = shown.map((l) => {
+      const line = lineById.get(l.lineId)!;
+      return `<span class="m-opt-line" data-line="${escapeHtml(line.id)}">${modeSvg(line.mode)}${escapeHtml(line.short)}</span>`;
+    });
+    if (rides.length > shown.length) parts.push(`<span class="m-opt-more">+${rides.length - shown.length}</span>`);
+    if (!rides.length) parts.push(`<span class="m-opt-walk">${modeSvg('walk')}</span>`);
+    const time = gameDuration(itin.minutes);
+    const label = `Option ${index + 1}: ${time} in game${rides.length ? ', ' + rides.map((l) => lineById.get(l.lineId)?.short).join(', ') : ', walk only'}${on ? ' (shown)' : ''}`;
+    const icon = L.divIcon({
+      className: 'm-opt-wrap',
+      html: `<span class="m-opt${on ? ' is-on' : ''}">${parts.join('')}<span class="m-opt-time">${escapeHtml(time)}</span></span>`,
+      iconSize: [0, 0],
+    });
+    const spots = this.optionSpots(itin, all.filter((o) => o !== itin), avoid);
+    const m = L.marker(ll(spots[0]), { icon, pane: 'triplabels', keyboard: true, title: label, alt: label, riseOnHover: true, zIndexOffset: on ? 1000 : 0 });
+    m.on('add', () => this.colorChips(m));
+    m.on('click', () => this.pickOption(index));
+    m.addTo(this.map);
+    this.tripMarkers.push(m);
+    this.bubbles.push({ marker: m, spots, on });
+    return spots[0];
+  }
+
+  /**
+   * Move each bubble to its best spot that is clear, on screen, of the A/B pins
+   * and of the bubbles already placed (the previewed option goes first). Runs
+   * after drawing and after each zoom, since bubbles keep their size in pixels.
+   */
+  placeBubbles() {
+    if (!this.bubbles.length) return;
+    const taken: DOMRect[] = [];
+    this.pinLayer.eachLayer((l) => {
+      const r = (l as L.Marker).getElement()?.firstElementChild?.getBoundingClientRect();
+      if (r) taken.push(r);
+    });
+    const clear = (r: DOMRect) => !taken.some((t) => r.left < t.right + 4 && r.right > t.left - 4 && r.top < t.bottom + 4 && r.bottom > t.top - 4);
+    const rectOf = (m: L.Marker) => m.getElement()?.firstElementChild?.getBoundingClientRect();
+    for (const b of [...this.bubbles].sort((a, c) => Number(c.on) - Number(a.on))) {
+      let chosen = b.spots[0];
+      for (const spot of b.spots) {
+        b.marker.setLatLng(ll(spot));
+        const r = rectOf(b.marker);
+        if (r && clear(r)) {
+          chosen = spot;
+          break;
+        }
+      }
+      b.marker.setLatLng(ll(chosen));
+      const r = rectOf(b.marker);
+      if (r) taken.push(r);
+    }
+  }
+
+  /** With one trip open: the mode symbol and line on each ride, halfway along it. */
+  drawLegChip(lineId: string, path: Pt[]) {
+    const line = lineById.get(lineId);
+    if (!line || path.length < 2) return;
+    const icon = L.divIcon({
+      className: 'm-leg-wrap',
+      html: `<span class="m-leg m-opt-line" data-line="${escapeHtml(line.id)}">${modeSvg(line.mode)}${escapeHtml(line.short)}</span>`,
+      iconSize: [0, 0],
+    });
+    const m = L.marker(ll(pointAlong(path, 0.5)), { icon, pane: 'triplabels', interactive: false, keyboard: false });
+    m.on('add', () => this.colorChips(m));
+    m.addTo(this.map);
+    this.tripMarkers.push(m);
+  }
+
+  /** Line colors go in through CSSOM: the CSP blocks inline style attributes. */
+  colorChips(m: L.Marker) {
+    m.getElement()?.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
+      const line = lineById.get(el.dataset.line || '');
+      if (!line) return;
+      el.style.setProperty('--c', line.color);
+      el.style.setProperty('--fg', line.textColor);
+    });
+  }
+
+  /** First tap previews an option, a tap on the one already shown opens it. */
+  pickOption(index: number) {
+    const s = ui.get();
+    if (s.selected === index) {
+      navigate('directions', undefined, { from: refOrUndef(s.from), to: refOrUndef(s.to), i: String(index) });
+      return;
+    }
+    ui.set({ selected: index });
+    document.querySelector(`.itin-list li[data-i="${index}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  /** Spots for an option's bubble along its rides, best first: far from the other options, the pins and earlier bubbles. */
+  optionSpots(itin: Itinerary, others: Itinerary[], avoid: Pt[]): Pt[] {
+    const legs = itin.legs.filter((l) => l.kind === 'ride' && l.path.length > 1);
+    const use = legs.length ? legs : itin.legs.filter((l) => l.path.length > 1);
+    if (!use.length) return [itin.legs[0]?.path[0] ?? [400, 500]];
+    const candidates: Pt[] = [];
+    for (const l of use) for (let k = 2; k <= 8; k++) candidates.push(pointAlong(l.path, k / 10));
+    const otherPts: Pt[] = [...avoid];
+    for (const o of others) for (const l of o.legs) for (let k = 0; k <= 20; k++) if (l.path.length > 1) otherPts.push(pointAlong(l.path, k / 20));
+    if (!otherPts.length) {
+      const longest = use.reduce((a, b) => (pathLength(b.path) > pathLength(a.path) ? b : a));
+      candidates.unshift(pointAlong(longest.path, 0.5));
+      return candidates;
+    }
+    const score = (p: Pt) => {
+      let d = Infinity;
+      for (const q of otherPts) d = Math.min(d, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2);
+      return d;
+    };
+    return candidates.map((p) => [p, score(p)] as const).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+  }
+
   fit(animate = true) {
     const s = ui.get();
     const pts: Pt[] = [];
     const itin = s.selected != null ? s.results[s.selected] : null;
-    if (itin) itin.legs.forEach((l) => pts.push(...l.path));
+    if (s.optionsOnMap && s.results.length) s.results.forEach((it) => it.legs.forEach((l) => pts.push(...l.path)));
+    else if (itin) itin.legs.forEach((l) => pts.push(...l.path));
     else if (s.highlightLine) pts.push(...(lineById.get(s.highlightLine)?.path || []));
     else {
       if (s.from?.pos) pts.push(s.from.pos);
@@ -631,6 +813,29 @@ const INITIAL_VIEW: Pt[] = (() => {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return [[Math.min(...xs) - 10, Math.min(...ys) - 10], [Math.max(...xs) + 10, Math.max(...ys) + 10]];
 })();
+
+function modeSvg(mode: string): string {
+  return `<svg class="m-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${MODE_PATHS[mode] || MODE_PATHS.bus}"/></svg>`;
+}
+
+function pathLength(path: Pt[]): number {
+  let d = 0;
+  for (let i = 1; i < path.length; i++) d += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+  return d;
+}
+
+/** The point a fraction of the way along a path. */
+function pointAlong(path: Pt[], f: number): Pt {
+  const total = pathLength(path);
+  let want = total * Math.max(0, Math.min(1, f));
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i];
+    const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (want <= seg && seg > 0) return [a[0] + ((b[0] - a[0]) * want) / seg, a[1] + ((b[1] - a[1]) * want) / seg];
+    want -= seg;
+  }
+  return path[path.length - 1];
+}
 
 function modeRank(m: string): number {
   return { rail: 0, metro: 1, ferry: 2, mover: 3, bus: 4, regional: 5 }[m] ?? 9;

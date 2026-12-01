@@ -3,6 +3,49 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.7] - 2026-12-01
+
+### Added
+- Every trip option is drawn on the map: the one you are looking at in its
+  line colors, the others in gray. Each option has a bubble with its lines
+  (with their mode symbol) and its duration. Tap a gray route or its bubble to
+  preview that option (the list follows), tap the bubble again to open it. On
+  desktop, hovering an option in the list previews it.
+- With a trip open, each ride is labeled on the map with its mode symbol and
+  line.
+- Browser smoke tests: options and bubbles on the map, preview and open from
+  the map, ride labels, and a mode symbol on every line badge.
+
+### Changed
+- Every line badge shows its mode symbol, buses included.
+- Clearer symbols: the train (metro) is a rounded train front on rails and the
+  Metro Mule a car on a single beam, so neither reads as a bus at small sizes.
+- Phones: the directions panel drops its repeated title and keeps the mode
+  filters on one scrolling row, so the first option shows at half height; the
+  game-time hint now comes after the options.
+
+## [1.0.6] - 2026-12-01
+
+### Fixed
+- Right after a deploy, an edge server could briefly answer the app's new
+  script with the page itself, so the map did not load; the browser or the
+  service worker could then keep that wrong answer. Now:
+  - a small boot script notices when the app's script or stylesheet fails to
+    load, fetches it again past every cache and reloads once (at most once a
+    minute);
+  - the service worker only keeps answers of the right kind (a script for a
+    script, a page for a page) and starts a new cache, dropping anything the
+    old one kept;
+  - missing files get a real 404 page instead of the app.
+
+### Changed
+- The post-deploy live check tries each browser engine again 45 s later before
+  failing, and reports what a missing file returns.
+
+### Added
+- Browser smoke test: the app repairs itself when its script is answered with
+  a page.
+
 ## [1.0.5] - 2026-12-01
 
 ### Fixed

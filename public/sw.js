@@ -2,7 +2,20 @@
 // Offline support: cache the app shell on install, then serve cache-first for
 // same-origin static assets (including PDF maps once opened) and network-first
 // for navigations. Never caches cross-origin requests (analytics, monitoring).
-const VERSION = 'vct-v1';
+// Only keeps answers of the right kind: right after a deploy a server can
+// answer a missing script with a page, and caching that would break the app.
+// v2 drops anything v1 may have kept that way.
+const VERSION = 'vct-v2';
+
+/** A response worth keeping for this path: OK, and not a page where a file was asked for. */
+function keepable(res, path) {
+  if (!res.ok) return false;
+  const type = (res.headers.get('content-type') || '').toLowerCase();
+  if (/\.m?js$/.test(path)) return type.includes('javascript');
+  if (/\.css$/.test(path)) return type.includes('text/css');
+  if (/\.pdf$/.test(path)) return type.includes('application/pdf');
+  return !type.includes('text/html');
+}
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -27,8 +40,10 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('/', copy));
+          if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put('/', copy));
+          }
           return res;
         })
         .catch(() => caches.match('/')),
@@ -41,7 +56,7 @@ self.addEventListener('fetch', (e) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok) {
+            if (keepable(res, url.pathname)) {
               const copy = res.clone();
               caches.open(VERSION).then((c) => c.put(req, copy));
             }

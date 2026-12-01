@@ -37,16 +37,17 @@ console.log(`browser: ${engineName} ${browser.version()}`);
 const problems = [];
 let passed = 0;
 
-async function check(name, ctxOpts, fn) {
+async function check(name, ctxOpts, fn, expected = null) {
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   let listening = true;
   page.on('console', (m) => {
     if (!listening) return;
+    if (expected && expected.test(m.text())) return; // an error this check provokes on purpose
     if (m.type() === 'error') problems.push(`${name}: console error: ${m.text()}`);
     else if (m.type() === 'warning' && /security|policy|refused|blocked/i.test(m.text())) problems.push(`${name}: console warning: ${m.text()}`);
   });
-  page.on('pageerror', (e) => listening && problems.push(`${name}: page error: ${e.message}`));
+  page.on('pageerror', (e) => listening && !(expected && expected.test(e.message)) && problems.push(`${name}: page error: ${e.message}`));
   try {
     await fn(page);
     passed++;
@@ -335,12 +336,66 @@ await check('district names do not overlap', phone, async (p) => {
   }
 });
 
+await check('trip options are drawn on the map and can be picked there', phone, async (p) => {
+  await p.goto(base + '/#/directions?from=place:vcia&to=district:washington-beach');
+  await p.waitForSelector('.itin-card');
+  await p.waitForSelector('.m-opt');
+  await p.waitForTimeout(800);
+  const cards = await p.locator('.itin-card').count();
+  const bubbles = await p.locator('.m-opt').count();
+  if (cards < 2) throw new Error(`expected several options for this trip, got ${cards}`);
+  if (bubbles !== cards) throw new Error(`${cards} options but ${bubbles} bubbles on the map`);
+  if ((await p.locator('.m-opt.is-on').count()) !== 1) throw new Error('exactly one option should be shown in color');
+  if ((await p.locator('path.m-alt').count()) < 1) throw new Error('the other options should be drawn in gray');
+  // every line in a bubble carries its mode symbol
+  const lines = await p.locator('.m-opt .m-opt-line').count();
+  const symbols = await p.locator('.m-opt .m-opt-line svg').count();
+  if (!lines || symbols !== lines) throw new Error(`bubble lines ${lines}, symbols ${symbols}`);
+  // first tap previews another option, the second opens it
+  await p.locator('.m-opt:not(.is-on)').first().click();
+  await p.waitForTimeout(300);
+  const previewed = await p.evaluate(() => document.querySelector('.itin-card.is-preview')?.closest('li')?.dataset.i);
+  if (previewed !== '1') throw new Error(`tapping option 2 on the map should preview it, previewed ${previewed}`);
+  if (/[?&]i=/.test(p.url())) throw new Error('the first tap should only preview');
+  await p.locator('.m-opt.is-on').click();
+  await p.waitForSelector('.step-ride');
+  if (!/[?&]i=1/.test(p.url())) throw new Error(`the second tap should open option 2: ${p.url()}`);
+  // the open trip labels each ride with its mode symbol and line
+  await p.waitForTimeout(500);
+  const rides = await p.locator('.step-ride').count();
+  const chips = await p.locator('.m-leg').count();
+  const chipSymbols = await p.locator('.m-leg svg').count();
+  if (chips !== rides || chipSymbols !== rides) throw new Error(`rides ${rides}, chips ${chips}, chip symbols ${chipSymbols}`);
+});
+
+await check('every line badge shows its mode symbol', desktop, async (p) => {
+  await p.goto(base + '/#/directions?from=place:vcia&to=district:washington-beach');
+  await p.waitForSelector('.itin-card .badge');
+  const missing = await p.evaluate(() => [...document.querySelectorAll('.badge')].filter((b) => !b.querySelector('svg')).map((b) => b.textContent));
+  if (missing.length) throw new Error(`badges without a symbol: ${missing.join(', ')}`);
+});
+
 await check('desktop first load centers the network beside the panel', desktop, async (p) => {
   await p.goto(base + '/');
   await p.waitForSelector('path.m-line');
   await p.waitForTimeout(500);
   assertCentered(await networkFraming(p), 'desktop');
 });
+
+await check('app repairs itself when its script is answered with a page (just after a deploy)', desktop, async (p) => {
+  // Right after a deploy an edge server can answer the new script with the page
+  // itself (text/html). The boot script should fetch it again and reload once.
+  let served = 0;
+  await p.route(/\/assets\/index-[^/]+\.js$/, async (r) => {
+    if (served++ === 0) return r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>VCT</title>' });
+    return r.continue();
+  });
+  await p.goto(base + '/');
+  await p.waitForSelector('path.m-line', { timeout: 15000 });
+  if (served < 2) throw new Error(`the script should have been fetched again, got ${served} request(s)`);
+  // Chromium reports the bad script as a console error, WebKit as a page error;
+  // WebKit also notes on the reload that the page is not cross-origin isolated
+}, /Failed to load module script|MIME type|Failed to load resource|module script|not cross-origin isolated/i);
 
 await check('PDF and static files are served', desktop, async (p) => {
   for (const path of ['/manifest.webmanifest', '/favicon.svg', '/og.png', '/.well-known/security.txt', ...(process.env.VCT_SKIP_PDF ? [] : ['/maps/vct-1050.pdf'])]) {

@@ -819,6 +819,11 @@ select {
 .itin-card:hover {
   border-color: var(--focus);
 }
+/* the option drawn in color on the map */
+.itin-card.is-preview {
+  border-color: var(--focus);
+  box-shadow: inset 3px 0 0 var(--focus);
+}
 .itin-top {
   display: flex;
   align-items: baseline;
@@ -1315,6 +1320,124 @@ select {
   stroke-width: 11;
   fill: none;
 }
+/* other route options: gray, under the one previewed, tap to preview */
+.m-alt-casing {
+  stroke: #fff;
+  stroke-width: 9;
+  fill: none;
+}
+.m-alt {
+  stroke: #8c97a6;
+  stroke-width: 5;
+  fill: none;
+}
+.m-alt-walk {
+  stroke: #8c97a6;
+  stroke-width: 3.5;
+  stroke-dasharray: 1 7;
+  fill: none;
+}
+.m-alt-hit {
+  stroke: #000;
+  stroke-opacity: 0;
+  fill: none;
+  cursor: pointer;
+}
+.map[data-style='dark'] .m-alt-casing {
+  stroke: #0b0f14;
+}
+.map[data-style='dark'] .m-alt,
+.map[data-style='dark'] .m-alt-walk {
+  stroke: #6b7686;
+}
+/* option bubbles and ride chips: each line with its mode symbol */
+.m-opt-wrap,
+.m-leg-wrap {
+  background: none;
+  border: 0;
+}
+.m-opt {
+  position: absolute;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: 700 12px/1.2 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.m-opt::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+  border-right: inherit;
+  border-bottom: inherit;
+}
+.m-opt.is-on {
+  background: var(--focus);
+  border-color: var(--focus);
+  color: #fff;
+}
+.m-opt-time {
+  margin-left: 2px;
+}
+.m-opt-line {
+  --c: #555;
+  --fg: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--c);
+  color: var(--fg);
+  font: 700 11px/1.3 var(--font);
+}
+.m-opt.is-on .m-opt-line {
+  box-shadow: 0 0 0 1.5px #fff;
+}
+.m-opt-more,
+.m-opt-walk {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+}
+.m-ico {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.m-leg {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  font-size: 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  box-shadow: 0 0 0 2px var(--bg), var(--shadow);
+  pointer-events: none;
+}
+.m-leg .m-ico {
+  width: 13px;
+  height: 13px;
+}
 .map[data-style='dark'] .m-itin-casing {
   stroke: #0b0f14;
 }
@@ -1590,6 +1713,23 @@ select {
     cursor: grab;
     /* the handle is dragged; the browser must not scroll or zoom on it */
     touch-action: none;
+  }
+  /* directions: no repeated title, mode filters on one scrolling row */
+  .directions > .panel-head {
+    display: none;
+  }
+  .directions .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-right: -16px;
+    padding-right: 16px;
+  }
+  .directions .chips::-webkit-scrollbar {
+    display: none;
+  }
+  .directions .chips .chip {
+    flex: none;
   }
   .sheet-handle span {
     width: 40px;
