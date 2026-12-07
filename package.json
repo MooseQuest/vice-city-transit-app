@@ -31,15 +31,15 @@
     "licenses": "node scripts/third-party-licenses.mjs"
   },
   "dependencies": {
-    "@sentry/browser": "^11.20.0",
+    "@sentry/browser": "^11.23.0",
     "leaflet": "^1.9.4",
-    "posthog-js": "^1.455.4",
+    "posthog-js": "^1.457.10",
     "preact": "^11.2.0"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.20",
     "@types/node": "^26.6.11",
-    "playwright": "^1.65.1",
+    "playwright": "^1.65.2",
     "typescript": "7.0.2",
     "vite": "7.3.8",
     "vitest": "5.1.2"
