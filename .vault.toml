@@ -1,0 +1,23 @@
+vault_url    = "https://vault.raxx.app"
+env          = "prod"
+secret_path  = "/"
+
+[project]
+id   = "a79aa932-df23-478f-81af-da4cd8f05637"
+name = "vice-city-transit-app"
+slug = "vice-city-transit-app"
+
+# Key NAMES only, never values. Add a name once its value exists in the vault
+# (/provision-vault-secret), then run 'rvault check'.
+keys = [
+  "CLOUDFLARE_ACCOUNT_ID",
+  "CLOUDFLARE_API_TOKEN",
+]
+
+# Recovery origins (docs/BCP-recovery.md): for every key, how to re-create its value if the
+# vault is lost. Non-secret prose only. Example:
+#   [origins]
+#   APP_ENCRYPTION_KEY = "generate: openssl rand -base64 32 (rotating invalidates stored tokens)"
+[origins]
+CLOUDFLARE_ACCOUNT_ID = "not secret: MooseQuest Cloudflare account id, also at moosequest.app /MooseQuest/cloudflare"
+CLOUDFLARE_API_TOKEN = "mint: account-owned token 'vice-city-transit-app-pages-deploy', Pages Write only, via the admin token at raxx-secrets /MooseQuest/cloudflare (skill: onboard-cloudflare-pages)"
