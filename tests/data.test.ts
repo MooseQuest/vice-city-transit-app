@@ -8,6 +8,19 @@ import type { Network } from '../src/lib/types';
 const net = networkJson as unknown as Network;
 
 describe('network data', () => {
+  it('has no markup in names (they are shown in map tooltips)', () => {
+    const bad = /[<>&"]/;
+    const names: [string, string][] = [
+      ...net.lines.flatMap((l): [string, string][] => [[`line ${l.id}`, l.short], [`line ${l.id}`, l.name]]),
+      ...net.stops.map((st): [string, string] => [`stop ${st.id}`, st.name]),
+      ...net.places.map((p): [string, string] => [`place ${p.id}`, p.name]),
+      ...net.districts.map((d): [string, string] => [`district ${d.id}`, d.label || d.name]),
+    ];
+    expect(names.filter(([, n]) => bad.test(n))).toEqual([]);
+    // place categories end up in a CSS class name
+    expect(net.places.filter((p) => !/^[a-z][a-z-]*$/.test(p.category)).map((p) => p.id)).toEqual([]);
+  });
+
   it('has every service the game is known to run', () => {
     const modes = new Set(net.lines.map((l) => l.mode));
     for (const m of ['bus', 'metro', 'mover', 'ferry', 'rail', 'regional']) expect(modes).toContain(m);
@@ -65,6 +78,9 @@ describe('url handling', () => {
   it('parses routes and rejects junk', () => {
     expect(parseHash('#/line/1050').view).toBe('line');
     expect(parseHash('#/nope').view).toBe('home');
+    // a malformed escape must not throw before the first render
+    expect(parseHash('#/%').view).toBe('home');
+    expect(parseHash('#/stop/%E0%A4%A').view).toBe('home');
     expect(endpointFromRef('place:<script>')).toBeNull();
     expect(endpointFromRef('pt:99999,1')).toBeNull();
     expect(endpointFromRef('pt:400,500')?.kind).toBe('point');

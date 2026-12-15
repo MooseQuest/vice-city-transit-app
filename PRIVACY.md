@@ -38,8 +38,14 @@ Statistics are not collected when:
 
 When something breaks, the error message, stack trace, page address and
 browser type are sent to Sentry (United States) so we can fix it. About
-10% of page loads also send performance timings. No personal information
-is sent.
+10% of page loads also send performance timings, and each visit sends a
+session ping (whether the page loaded without crashing). We ask Sentry not
+to keep your IP address, and we send no user details, headers, cookies or
+query strings.
+
+Error monitoring follows the same switches as analytics: it is off when you
+turn off "Share anonymous usage statistics and error reports" in Settings,
+or when your browser sends Do Not Track or Global Privacy Control.
 
 ## ETA reports
 

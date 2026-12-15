@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Product analytics (PostHog). Anonymous, no cookies, respects Do Not Track
-// and Global Privacy Control, and can be switched off in Settings.
+// and Global Privacy Control, and can be switched off in Settings (which also
+// switches off error monitoring).
 import type { PostHog } from 'posthog-js';
 import { APP_VERSION, POSTHOG_HOST, POSTHOG_KEY, isProductionHost } from '../config';
-import { load, save } from './storage';
+import { initMonitoring, stopMonitoring } from './monitoring';
+import { analyticsOptedOut, privacySignal, telemetryAllowed } from './privacy';
+import { save } from './storage';
 import { virtualUrl } from './virtual-url';
+
+export { analyticsOptedOut, privacySignal };
 
 let ph: PostHog | null = null;
 let queue: [string, Record<string, unknown> | undefined][] = [];
 let started = false;
 
-export function analyticsOptedOut(): boolean {
-  return load<boolean>('analyticsOptOut', false);
-}
-
-export function privacySignal(): boolean {
-  try {
-    const n = navigator as Navigator & { globalPrivacyControl?: boolean; doNotTrack?: string };
-    return n.globalPrivacyControl === true || n.doNotTrack === '1';
-  } catch {
-    return false;
-  }
-}
-
 export function analyticsActive(): boolean {
-  return !!POSTHOG_KEY && isProductionHost() && !analyticsOptedOut() && !privacySignal();
+  return !!POSTHOG_KEY && isProductionHost() && telemetryAllowed();
 }
 
 export async function initAnalytics(): Promise<void> {
@@ -62,7 +54,12 @@ export async function initAnalytics(): Promise<void> {
       disable_surveys: true,
       disable_external_dependency_loading: true,
       advanced_disable_feature_flags: true,
-      loaded: (p) => p.register({ app: 'vice-city-web', app_version: APP_VERSION }),
+      loaded: () => {
+        // PostHog keeps its own opt-out flag from an earlier "off" in Settings;
+        // the visitor has switched analytics back on, so clear it quietly
+        if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing({ captureEventName: false });
+        posthog.register({ app: 'vice-city-web', app_version: APP_VERSION });
+      },
     });
     ph = posthog;
     for (const [e, p] of queue) ph.capture(e, p);
@@ -85,6 +82,13 @@ export function trackPageview(): void {
 
 export function setAnalyticsOptOut(out: boolean): void {
   save('analyticsOptOut', out);
-  if (out && ph) ph.opt_out_capturing();
-  if (!out) void initAnalytics();
+  if (out) {
+    ph?.opt_out_capturing();
+    queue = [];
+    void stopMonitoring();
+    return;
+  }
+  if (ph && ph.has_opted_out_capturing()) ph.opt_in_capturing({ captureEventName: false });
+  void initAnalytics();
+  void initMonitoring();
 }

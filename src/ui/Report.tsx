@@ -46,10 +46,10 @@ export function Report({ route }: { route: Route }) {
           You are suggesting a name for <strong>{stop.name}</strong>. In game, look at the stop sign or the route pop-up and send us the exact name.
         </p>
         <div class="detail-actions">
-          <a class="btn" href={`mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`} onClick={() => track('stop_name_suggested', { stop_id: stop.id, via: 'email' })}>
+          <a class="btn ph-no-capture" href={`mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`} onClick={() => track('stop_name_suggested', { stop_id: stop.id, via: 'email' })}>
             <Icon name="mail" /> Email the name
           </a>
-          <a class="btn btn-ghost" href={`https://github.com/MooseQuest/vice-city-transit-app/issues/new?template=data-correction.yml&title=${subject}`} target="_blank" rel="noopener noreferrer">
+          <a class="btn btn-ghost ph-no-capture" href={`https://github.com/MooseQuest/vice-city-transit-app/issues/new?template=data-correction.yml&title=${subject}`} target="_blank" rel="noopener noreferrer">
             Open a GitHub issue
           </a>
         </div>
@@ -175,10 +175,11 @@ export function Report({ route }: { route: Route }) {
             ))}
           </ul>
           <div class="detail-actions">
-            <a class="btn" href={githubIssueUrl(list.slice(0, 25))} target="_blank" rel="noopener noreferrer" onClick={() => track('observations_shared', { via: 'github', count: list.length })}>
+            {/* ph-no-capture: these links carry the reports, notes included, in their href; the share is tracked without them */}
+            <a class="btn ph-no-capture" href={githubIssueUrl(list.slice(0, 25))} target="_blank" rel="noopener noreferrer" onClick={() => track('observations_shared', { via: 'github', count: list.length })}>
               Send on GitHub
             </a>
-            <a class="btn btn-ghost" href={mailtoUrl(list.slice(0, 25))} onClick={() => track('observations_shared', { via: 'email', count: list.length })}>
+            <a class="btn btn-ghost ph-no-capture" href={mailtoUrl(list.slice(0, 25))} onClick={() => track('observations_shared', { via: 'email', count: list.length })}>
               <Icon name="mail" /> Email
             </a>
             <button type="button" class="btn btn-ghost" onClick={download}>

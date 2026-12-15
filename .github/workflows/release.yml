@@ -10,15 +10,25 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
+
+# The build (dependencies, tests, packaging) gets a read-only token; only the
+# small publish job can write, and it runs no project code. The tag comes in
+# through an environment variable and must look like v1.2.3, so no text from a
+# tag name or a form input ever reaches a shell command. Actions are pinned to
+# commit SHAs (the comment names the release); Dependabot keeps them current.
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.pkg.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -34,11 +44,18 @@ jobs:
           find dist -name '*.map' -delete
       - name: Package assets
         id: pkg
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          TAG="${{ github.event.inputs.tag }}"
-          if [ -z "$TAG" ]; then TAG="${GITHUB_REF_NAME}"; fi
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then TAG="v${VERSION}"; fi
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then TAG="v${VERSION}"; else TAG="$GITHUB_REF_NAME"; fi
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::The release tag must look like v1.2.3."
+            exit 1
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           mkdir -p release
           (cd dist && zip -qr "../release/vct-site-${VERSION}.zip" .)
@@ -47,10 +64,33 @@ jobs:
           # notes: the CHANGELOG section for this version
           awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md > release/NOTES.md
           printf '\n---\nLive site: https://vicecity.moosequest.app\nCode: MIT. Data and maps: CC BY 4.0. Unofficial fan project, not affiliated with Rockstar Games.\n' >> release/NOTES.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: release
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
-          TAG="${{ steps.pkg.outputs.tag }}"
-          gh release view "$TAG" >/dev/null 2>&1 && gh release upload "$TAG" release/*.zip release/*.pdf --clobber || \
+          # never replace the files of a release that already exists
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::A release for this tag already exists. Bump the version, or delete that release first."
+            exit 1
+          fi
           gh release create "$TAG" release/*.zip release/*.pdf --title "VCT ${TAG}" --notes-file release/NOTES.md --target "${GITHUB_SHA}"

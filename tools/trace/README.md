@@ -13,7 +13,7 @@ Transit System / Metro Bus Routes" poster, which are not redistributed.
    morphology and vectorize (`export_basemap.py`).
 4. Trace each route by hand on zoomed, gridded tiles of the fused image
    (`routes_draft.py` holds the first trace; `data/lines/bus.json` is now
-   the source of truth) and check by overlaying (`render_overlay.py`).
+   the source of truth) and check by overlaying (`render_overlay.py`; set `VCT_TRACE_DIR` to the folder that holds `fused15.png`).
 5. Calibrate the scale against published route lengths: ~14.5 m per unit.
 
 Requirements: Python 3, OpenCV, NumPy, scikit-image, Shapely.

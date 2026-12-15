@@ -81,10 +81,10 @@ export function Settings({ route }: { route: Route }) {
               setAnalyticsOptOut(!on);
             }}
           />
-          <span>Share anonymous usage statistics</span>
+          <span>Share anonymous usage statistics and error reports</span>
         </label>
         <p class="fineprint">
-          {privacySignal() ? 'Your browser sends Do Not Track or Global Privacy Control, so analytics are off. ' : ''}
+          {privacySignal() ? 'Your browser sends Do Not Track or Global Privacy Control, so analytics and error reports are off. ' : ''}
           No accounts, no ads, no cookies. <Link view="privacy">Read the privacy notice</Link>.
         </p>
       </section>

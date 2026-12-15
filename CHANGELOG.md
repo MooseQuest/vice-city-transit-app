@@ -3,6 +3,50 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.9] - 2026-12-01
+
+Fixes from a security review. No visitor or link could run script on the
+site; these close privacy gaps and harden the build and release pipeline.
+
+### Security
+- Error monitoring (Sentry) now follows the same privacy choices as
+  analytics: nothing is sent when you switch sharing off in Settings or your
+  browser sends Do Not Track or Global Privacy Control, and switching off
+  stops it at once. When it is on, it no longer sends your IP address
+  (`dataCollection.userInfo: false`), user details, headers, cookies or query
+  strings.
+- The Report page's "Send on GitHub" and "Email" links are kept out of
+  PostHog's click recording, since their address carries your notes.
+- Turning sharing back on in Settings now resumes analytics (PostHog kept
+  its own opt-out flag before).
+- Stop and line names in map tooltips are escaped, place categories are
+  limited to known ones, and a data test rejects markup in any name.
+- CSV export quotes every cell and neutralises cells that a spreadsheet
+  would run as a formula.
+- The offline service worker only stores the app's own start page as its
+  offline shell (cache `vct-v3` drops anything else it kept).
+- The Content Security Policy allows only this project's Sentry host.
+- Deploy pipeline: GitHub Actions are pinned to commit SHAs, `@sentry/cli`
+  is pinned in the lockfile, Wrangler is pinned to an exact version, and the
+  workflow is split so the build runs with no secrets, Sentry upload sees only
+  its token, the Cloudflare deploy runs no project code, and the live check
+  has no secrets. Checkouts no longer leave a token in the workspace.
+- Release workflow: the tag reaches the shell only through an environment
+  variable and must look like `v1.2.3`; the build is read-only and only a
+  small publish job can write; an existing release is never overwritten.
+
+### Fixed
+- A malformed link (for example `#/%`) no longer leaves a blank page.
+- The tab title names the line, stop or place instead of repeating text
+  from the link.
+
+### Changed
+- Settings: the switch is now "Share anonymous usage statistics and error
+  reports", and the privacy notice, About page and docs describe what error
+  monitoring sends.
+- `tools/trace/render_overlay.py` reads its working folder from
+  `VCT_TRACE_DIR` instead of a hard-coded developer path.
+
 ## [1.0.8] - 2026-12-01
 
 ### Changed

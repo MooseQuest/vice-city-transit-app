@@ -4,8 +4,9 @@
 // for navigations. Never caches cross-origin requests (analytics, monitoring).
 // Only keeps answers of the right kind: right after a deploy a server can
 // answer a missing script with a page, and caching that would break the app.
-// v2 drops anything v1 may have kept that way.
-const VERSION = 'vct-v2';
+// v2 drops anything v1 may have kept that way; v3 drops a start page that
+// v2 could have taken from another page on the site.
+const VERSION = 'vct-v3';
 
 /** A response worth keeping for this path: OK, and not a page where a file was asked for. */
 function keepable(res, path) {
@@ -40,7 +41,9 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
+          // only the start page itself is the offline shell: another page on the
+          // site (a 404 page, a host page) must not replace it
+          if (url.pathname === '/' && res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
             const copy = res.clone();
             caches.open(VERSION).then((c) => c.put('/', copy));
           }

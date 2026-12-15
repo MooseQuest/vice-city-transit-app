@@ -13,7 +13,13 @@ const VIEWS = new Set(['directions', 'lines', 'line', 'stop', 'place', 'report',
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, '');
   const [pathPart, query = ''] = h.split('?');
-  const [view, id] = pathPart.split('/').map((x) => decodeURIComponent(x || ''));
+  let view = '', id = '';
+  try {
+    [view, id] = pathPart.split('/').map((x) => decodeURIComponent(x || ''));
+  } catch {
+    // a malformed escape such as #/% would throw before the first render: go home instead
+    return { view: 'home', params: new URLSearchParams() };
+  }
   const params = new URLSearchParams(query);
   if (VIEWS.has(view)) return { view: view as Route['view'], id: id || undefined, params };
   return { view: 'home', params };
