@@ -223,7 +223,8 @@ await check('story chapter is asked once and fades places that open later', desk
   await p.goto(base + '/#/places?cat=bank');
   await p.waitForSelector('.places-list .row');
   if (await p.$('.places-list .row.is-closed')) throw new Error('banks still look closed in Chapter 3');
-});
+  // WebKit notes on the reload that the page is not cross-origin isolated
+}, /not cross-origin isolated/i);
 
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
