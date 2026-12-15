@@ -3,6 +3,7 @@ import { navigate } from '../lib/route';
 import { ui } from '../lib/ui-state';
 import { Icon, Link } from './common';
 import { SearchBox } from './SearchBox';
+import { StoryCard } from './Story';
 
 export function Home() {
   return (
@@ -11,7 +12,7 @@ export function Home() {
         <SearchBox
           id="home-search"
           label="Search Vice City"
-          placeholder="Search places, stops, lines"
+          placeholder="Search places, shops, stops, lines"
           value={null}
           onPick={(ep) => {
             if (ep.kind === 'stop' && ep.stopId) navigate('stop', ep.stopId);
@@ -24,6 +25,7 @@ export function Home() {
           onLine={(id) => navigate('line', id)}
         />
       </div>
+      <StoryCard />
       <Link class="btn btn-primary btn-block" view="directions">
         <Icon name="route" /> Get directions
       </Link>
@@ -32,9 +34,9 @@ export function Home() {
           <Icon name="list" />
           <span>All lines</span>
         </Link>
-        <Link class="tile" view="downloads">
-          <Icon name="download" />
-          <span>PDF maps</span>
+        <Link class="tile" view="places">
+          <Icon name="pin" />
+          <span>In-game places</span>
         </Link>
         <Link class="tile" view="report">
           <Icon name="flag" />

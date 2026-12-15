@@ -8,10 +8,13 @@ import { useStore } from '../lib/store';
 import { ui, type MapStyle } from '../lib/ui-state';
 import { Link, PanelHeader } from './common';
 import { TimePicker } from './TimePicker';
+import { StoryControls } from './Story';
 
 export function Settings({ route }: { route: Route }) {
   const clock = useStore(ui, (s) => s.clock);
   const style = useStore(ui, (s) => s.mapStyle);
+  const showPois = useStore(ui, (s) => s.showPois);
+  const storyRef = useRef<HTMLHeadingElement>(null);
   const now = nowGameMin(clock);
   const [time, setTime] = useState<number | null>(now != null ? Math.round(now) % 1440 : null);
   const [speed, setSpeed] = useState(String(clock?.secondsPerMinute ?? DEFAULT_SECONDS_PER_MINUTE));
@@ -20,6 +23,7 @@ export function Settings({ route }: { route: Route }) {
   const timeRef = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (route.params.get('focus') === 'clock') timeRef.current?.focus();
+    if (route.params.get('focus') === 'story') storyRef.current?.scrollIntoView({ block: 'start' });
   }, []);
   const saveClock = (e: Event) => {
     e.preventDefault();
@@ -57,6 +61,25 @@ export function Settings({ route }: { route: Route }) {
           </div>
           {now != null && <p class="form-ok">Game clock is running: {clockTime(now)}.</p>}
         </form>
+      </section>
+      <section>
+        <h3 class="group-title" id="story" ref={storyRef}>
+          Story progress
+        </h3>
+        <p class="fineprint">Shops, garages and jobs open as the story goes on. VCT fades the in-game places you cannot use yet and marks the ones that need the Ultimate Edition.</p>
+        <StoryControls via="settings" />
+        <label class="toggle">
+          <input
+            type="checkbox"
+            checked={showPois}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              ui.set({ showPois: on });
+              track('pois_toggled', { on, via: 'settings' });
+            }}
+          />
+          <span>Show in-game places on the map</span>
+        </label>
       </section>
       <section>
         <h3 class="group-title">Map style</h3>

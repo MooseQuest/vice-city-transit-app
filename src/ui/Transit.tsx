@@ -10,6 +10,11 @@ import { requestFit, ui } from '../lib/ui-state';
 import { clockTime } from '../lib/format';
 import { Icon, LineBadge, Link, PanelHeader, SourceTag, Tag, colorRef, goBack } from './common';
 import { pdfHref } from './Downloads';
+import { REPO_URL } from '../config';
+import type { Place } from '../lib/types';
+import { isPoi, poiCategory } from '../lib/poi';
+import { useStore } from '../lib/store';
+import { PoiBadges, PoiGlyph } from './Story';
 
 export function LinesList() {
   return (
@@ -209,10 +214,11 @@ export function PlaceDetail({ route }: { route: Route }) {
   useEffect(() => {
     if (!place) return;
     ui.set({ focusPlace: place.id, selected: null, highlightLine: null });
-    track('place_viewed', { place_id: place.id });
+    track('place_viewed', { place_id: place.id, ...(isPoi(place) ? { poi_category: place.category } : {}) });
     return () => ui.set({ focusPlace: null });
   }, [place?.id]);
   if (!place) return <NotFound what="place" />;
+  if (isPoi(place)) return <PoiDetail place={place} />;
   const ep = { kind: 'place' as const, id: place.id, name: place.name, pos: place.at };
   const stops = nearestStops(place.at, 6).filter((x) => planner.walkMeters(place.at, x.stop.pos!) != null);
   return (
@@ -239,6 +245,57 @@ export function PlaceDetail({ route }: { route: Route }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function PoiDetail({ place }: { place: Place }) {
+  const chapter = useStore(ui, (s) => s.chapter);
+  const cat = poiCategory(place)!;
+  const ep = { kind: 'place' as const, id: place.id, name: place.name, pos: place.at };
+  const stops = nearestStops(place.at, 6).filter((x) => planner.walkMeters(place.at, x.stop.pos!) != null);
+  return (
+    <div class="place-detail">
+      <PanelHeader title={place.name} onBack={() => goBack(() => navigate('places', undefined, { cat: place.category }))} />
+      <p class="sub poi-sub">
+        <PoiGlyph place={place} />
+        <Link view="places" params={{ cat: place.category }}>
+          {cat.label}
+        </Link>
+        <span>{districtName(place.district)}</span>
+      </p>
+      <p class="poi-badges">
+        <PoiBadges place={place} />
+      </p>
+      {!chapter && (
+        <p class="fineprint">
+          <Link view="settings" params={{ focus: 'story' }}>Set your chapter</Link> to see whether this is open to you yet.
+        </p>
+      )}
+      <DirButtons ep={ep} />
+      <h3 class="group-title">Closest stops</h3>
+      <ul class="rows">
+        {stops.map(({ stop, m }) => (
+          <li key={stop.id}>
+            <Link class="row" view="stop" id={stop.id}>
+              <span class="row-text">
+                <span class="row-title">{stop.name}</span>
+                <span class="row-sub">
+                  {distance(m * 1.2)} walk - {stop.lines.map((id) => lineById.get(id)!.short).join(', ')}
+                </span>
+              </span>
+              <Icon name="chevron" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p class="fineprint">
+        Location from {place.src === 'gtadb' ? 'gtadb.org (CC BY 4.0, gtadb.org and all contributors)' : 'Open GTA 6 Map (fbritoferreira, CC BY 4.0)'}, fitted onto the transit poster; it can be a block or so off.{' '}
+        <a class="ph-no-capture" href={`${REPO_URL}/issues/new?template=data-correction.yml&title=${encodeURIComponent(`[Place] ${place.name}`)}`} target="_blank" rel="noopener noreferrer">
+          Report a mistake
+        </a>
+        .
+      </p>
     </div>
   );
 }

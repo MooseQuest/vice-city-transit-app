@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { track } from '../lib/analytics';
 import { nowGameMin } from '../lib/clock';
 import { clockTime, distance, gameDuration, money, realDuration } from '../lib/format';
-import { endpointFromRef, endpointRef, lineById, MODE_LABEL, planner, stopById } from '../lib/net';
+import { endpointFromRef, endpointRef, lineById, MODE_LABEL, placeById, planner, stopById } from '../lib/net';
+import { isPoi, poiBadges } from '../lib/poi';
 import { navigate, type Route } from '../lib/route';
 import { useStore } from '../lib/store';
 import type { Endpoint, Itinerary, Mode, RideLeg } from '../lib/types';
@@ -109,6 +110,7 @@ export function Directions({ route }: { route: Route }) {
           <Icon name="swap" />
         </button>
       </div>
+      <ClosedNotice ep={to} />
       {pick && (
         <div class="notice notice-pick" role="status">
           Tap the map to set your {pick === 'from' ? 'starting point' : 'destination'}.
@@ -405,5 +407,20 @@ function RideStep({ leg, start }: { leg: RideLeg; start?: number }) {
         </div>
       </div>
     </li>
+  );
+}
+
+/** Warn before a trip to an in-game place this rider cannot use yet. */
+function ClosedNotice({ ep }: { ep: Endpoint | null }) {
+  const chapter = useStore(ui, (s) => s.chapter);
+  const edition = useStore(ui, (s) => s.edition);
+  const place = ep?.kind === 'place' && ep.id ? placeById.get(ep.id) : undefined;
+  if (!place || !isPoi(place)) return null;
+  const closed = poiBadges(place, chapter, edition).filter((b) => b.dim);
+  if (!closed.length) return null;
+  return (
+    <p class="notice notice-closed" role="status">
+      {place.name}: {closed.map((b) => b.text).join(', ')}. It may be closed to you for now.
+    </p>
   );
 }

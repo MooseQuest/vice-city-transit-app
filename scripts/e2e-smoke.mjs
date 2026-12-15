@@ -193,6 +193,48 @@ await check('settings clock runs', desktop, async (p) => {
   if (!/19:0[67]/.test(ok)) throw new Error(`clock should run from 19:06, got: ${ok}`);
 });
 
+await check('story chapter is asked once and fades places that open later', desktop, async (p) => {
+  await p.goto(base + '/');
+  await p.waitForSelector('.story-card');
+  await p.click('.story-card [role=radio]:has-text("Chapter 2")');
+  await p.click('.story-card [role=radio]:has-text("Standard Edition")');
+  await p.click('.story-card button:has-text("Done")');
+  await p.waitForSelector('.story-card', { state: 'detached' });
+  await p.reload();
+  await p.waitForSelector('text=Get directions');
+  if (await p.$('.story-card')) throw new Error('the story question came back after it was answered');
+  // zoom in until the in-game places show; banks open in Chapter 3, so they are faded
+  for (let i = 0; i < 4; i++) {
+    await p.click('.leaflet-control-zoom-in');
+    await p.waitForTimeout(300);
+  }
+  await p.waitForSelector('.m-show-pois .m-poi-wrap', { state: 'attached' });
+  const n = await p.evaluate(() => ({ all: document.querySelectorAll('.m-poi-wrap').length, closed: document.querySelectorAll('.m-poi-wrap.is-closed').length }));
+  if (n.all < 200 || n.closed < 20 || n.closed >= n.all) throw new Error(`unexpected in-game places on the map: ${JSON.stringify(n)}`);
+  await p.goto(base + '/#/places?cat=bank');
+  await p.waitForSelector('.places-list .row.is-closed');
+  await p.click('.places-list .row >> nth=0');
+  await p.waitForSelector('.place-detail .tag:has-text("From Chapter 3")');
+  await p.click('button:has-text("Directions here")');
+  await p.waitForSelector('.notice-closed');
+  // moving on to Chapter 3 opens the banks
+  await p.goto(base + '/#/settings?focus=story');
+  await p.click('[role=radio]:has-text("Chapter 3")');
+  await p.goto(base + '/#/places?cat=bank');
+  await p.waitForSelector('.places-list .row');
+  if (await p.$('.places-list .row.is-closed')) throw new Error('banks still look closed in Chapter 3');
+});
+
+await check('in-game places are found and routed to', desktop, async (p) => {
+  await p.goto(base + '/#/directions');
+  await p.fill('#from', 'little cuba');
+  await p.click('.sb-opt >> nth=0');
+  await p.fill('#to', 'ammu-nation');
+  await p.waitForSelector('.sb-opt:has-text("Gun store")');
+  await p.click('.sb-opt:has-text("Gun store") >> nth=0');
+  await p.waitForSelector('.itin-card', { timeout: 15000 });
+});
+
 await check('a malformed link still opens the app', desktop, async (p) => {
   // #/% used to throw in the router before the first render and leave a blank page
   await p.goto(base + '/#/%');

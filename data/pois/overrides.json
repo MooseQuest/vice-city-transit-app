@@ -1,0 +1,25 @@
+{
+ "_comment": "Hand corrections applied by scripts/import-pois.mjs after the import. hide: POI ids to leave out. fix: per-id changes to name, category, at, chapter, until or edition (null removes until or edition). Each entry says why.",
+ "hide": [
+  "ogm-safehouse-007",
+  "ogm-garage-019",
+  "ogm-golf-004",
+  "ogm-shooting-range-008",
+  "ogm-shooting-range-009",
+  "ogm-shooting-range-010",
+  "ogm-shooting-range-011",
+  "ogm-shooting-range-012",
+  "ogm-shooting-range-013",
+  "ogm-shooting-range-015"
+ ],
+ "why": {
+  "ogm-safehouse-007": "Same garage as ogm-garage-016 (Vanessa's), listed twice.",
+  "ogm-garage-019": "GTA+ membership garage, not part of the story game.",
+  "ogm-golf-004": "A pickup on a rooftop, not a golf course.",
+  "ogm-shooting-range-008": "Courses inside the Griffin Shooting Range; the range itself stays (ogm-shooting-range-014)."
+ },
+ "fix": [
+  { "id": "ogm-garage-013", "chapter": 5, "why": "Comes with the Pegassi Residences, the Chapter 5 safehouse." },
+  { "id": "ogm-landmark-040", "name": "Dexter's Apartment", "why": "Spelling." }
+ ]
+}

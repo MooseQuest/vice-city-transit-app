@@ -14,6 +14,29 @@ Suggested attribution:
 
 > Vice City transit data from VCT (https://vicecity.moosequest.app), CC BY 4.0.
 
+## In-game places from other community maps
+
+`data/pois/pois.json`, and the in-game places in the generated network
+file and the app, are adapted from two community datasets, both licensed
+CC BY 4.0:
+
+- **Open GTA 6 Map** by fbritoferreira and contributors,
+  https://github.com/fbritoferreira/gta6 (commit
+  `7b56ff30c9e03cff854d1859d23334f6ce675671`). Credit line: "Map data from
+  Open GTA 6 Map (fbritoferreira), CC BY 4.0".
+- **GTA VI Landmarks Data** by gtadb.org and all contributors,
+  https://map.gtadb.org (commit `d9a123218243bbad5d963015d9d6d5a231fe5761`
+  of https://github.com/rolux/gtadb.org). Credit line: "GTA VI Landmarks
+  Data (CC BY 4.0) - https://map.gtadb.org".
+
+Changes made by VCT: only names, types and positions are kept (no
+descriptions), types are mapped to VCT categories, positions are
+transformed onto the transit poster and moved off the water where needed,
+nearby duplicates are merged, and story-chapter and edition notes are
+added. The control points in `data/pois/control-points.json` also use
+positions from those datasets. If you reuse these files, credit both
+sources as well as VCT.
+
 ## What this covers and what it does not
 
 - Covered: route geometry hand-traced for this project, stop placement,
