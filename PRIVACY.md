@@ -9,8 +9,9 @@ support@moosequest.net.
 
 ## Stored on your device
 
-Your map style, travel-mode choices, in-game clock setting, analytics
-opt-out choice and any ETA reports you save are kept in your browser's
+Your map style, travel-mode choices, in-game clock setting, story chapter
+and game edition, analytics opt-out choice and any ETA reports you save
+are kept in your browser's
 local storage. They never leave your device unless described below.
 Clearing site data removes them.
 
@@ -20,7 +21,7 @@ To learn which features help and where trips fail, the site sends
 anonymous events to PostHog Cloud (United States): page views, trip
 searches (start and destination names, number of results, the lines in
 the fastest result), line, stop and place views, PDF downloads, map style
-changes and ETA reports, plus how quickly pages load and respond (Core Web
+changes, the story chapter and game edition you pick, and ETA reports, plus how quickly pages load and respond (Core Web
 Vitals). Each browser gets a random identifier stored in
 local storage. PostHog sees the IP address of each request and uses it
 only to estimate an approximate location (country or city). We do not

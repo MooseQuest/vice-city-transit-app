@@ -2284,3 +2284,21 @@ Apache License
    limitations under the License.
 ```
 
+# Third-party data
+
+In-game place locations in `src/generated/network.json`, adapted by VCT (see LICENSE-DATA.md).
+
+## Open GTA 6 Map
+
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)  
+By: fbritoferreira and contributors  
+Source: https://github.com/fbritoferreira/gta6 (commit 7b56ff30c9e03cff854d1859d23334f6ce675671)  
+Credit: Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0
+
+## gtadb.org GTA VI Landmarks
+
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)  
+By: gtadb.org and all contributors  
+Source: https://map.gtadb.org (commit d9a123218243bbad5d963015d9d6d5a231fe5761)  
+Credit: GTA VI Landmarks Data (CC BY 4.0) - https://map.gtadb.org - gtadb.org and all contributors
+

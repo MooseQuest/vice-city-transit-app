@@ -21,7 +21,7 @@ Please never include personal information in reports.
 ## Data changes
 
 All data lives in [`data/`](data/) as JSON in "poster units"
-(x grows east, y grows south, about 14.5 m per unit; the map spans
+(x grows east, y grows south, about 7 m per unit; the map spans
 840 x 1020 units).
 
 | File | What |
@@ -30,6 +30,7 @@ All data lives in [`data/`](data/) as JSON in "poster units"
 | `data/lines/rail-ferry-regional.json` | Other services with explicit `stations` |
 | `data/districts.json` | Neighborhood labels |
 | `data/places.json` | Points of interest |
+| `data/pois/overrides.json` | Corrections to the in-game places imported from the community maps (`npm run pois`; `data/pois/pois.json` is generated) |
 | `data/basemap.*.json` | Coastline, bridges, airport, ocean |
 
 After editing, run `npm run data && npm test` and check the result with

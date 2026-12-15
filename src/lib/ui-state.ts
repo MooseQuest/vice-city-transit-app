@@ -2,6 +2,7 @@
 import { getClock, type ClockState } from './clock';
 import { load, save } from './storage';
 import { createStore } from './store';
+import { isChapter, type Chapter, type Edition } from './poi';
 import type { Endpoint, Itinerary, Mode } from './types';
 
 export type MapStyle = 'maps' | 'poster' | 'dark';
@@ -28,6 +29,13 @@ export interface UiState {
   sheet: SheetSize;
   /** bumps to ask the map to fit the current selection */
   fitToken: number;
+  /** how far into the story the rider is; null until they say */
+  chapter: Chapter | null;
+  edition: Edition | null;
+  /** the first-visit story question was answered or skipped */
+  storyAsked: boolean;
+  /** draw the in-game places (shops, garages, jobs) on the map */
+  showPois: boolean;
 }
 
 const prefersDark = (() => {
@@ -55,12 +63,26 @@ export const ui = createStore<UiState>({
   optionsOnMap: false,
   sheet: 'half',
   fitToken: 0,
+  chapter: (() => {
+    const c = load<unknown>('chapter', null);
+    return isChapter(c) ? c : null;
+  })(),
+  edition: (() => {
+    const e = load<unknown>('edition', null);
+    return e === 'standard' || e === 'ultimate' ? e : null;
+  })(),
+  storyAsked: load<unknown>('storyAsked', false) === true,
+  showPois: load<unknown>('showPois', true) !== false,
 });
 
 ui.subscribe(() => {
   const s = ui.get();
   save('mapStyle', s.mapStyle);
   save('modes', s.modes);
+  save('chapter', s.chapter);
+  save('edition', s.edition);
+  save('storyAsked', s.storyAsked);
+  save('showPois', s.showPois);
 });
 
 export function requestFit(): void {

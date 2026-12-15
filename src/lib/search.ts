@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { districtName, net } from './net';
+import { isPoi, POI_CATEGORIES } from './poi';
 import type { Endpoint } from './types';
 
 export interface SearchHit {
@@ -59,6 +60,15 @@ function build(): Entry[] {
     });
   }
   for (const p of net.places) {
+    if (isPoi(p)) {
+      const c = POI_CATEGORIES[p.category];
+      out.push({
+        hit: { type: 'place', id: p.id, title: p.name, subtitle: `${c.label} - ${districtName(p.district)}`, endpoint: { kind: 'place', id: p.id, name: p.name, pos: p.at } },
+        keys: [norm(p.name), norm(c.label), norm(c.plural), ...(c.keys || []).map(norm)],
+        weight: 0.95,
+      });
+      continue;
+    }
     out.push({
       hit: { type: 'place', id: p.id, title: p.name, subtitle: `${CATEGORY_LABEL[p.category] || 'Place'} - ${districtName(p.district)}`, endpoint: { kind: 'place', id: p.id, name: p.name, pos: p.at } },
       keys: [norm(p.name), ...(p.aka || []).map(norm), norm(p.category)],

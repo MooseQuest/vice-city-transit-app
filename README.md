@@ -34,10 +34,11 @@ app, as a reference guide: it cannot see your game or your position.
 
 | What | Source | Confidence |
 |---|---|---|
-| 11 Metro Bus routes (1050, 1024, 1032, 1029, 69, 420, 1071, 1618, A55, LC, N02) | Hand-traced from the in-game "Vice-Dale County Transit System" poster | Route shapes good; lengths match published figures within ~10% |
-| 284 stops | Placed along routes at poster timepoints, crossings and ~435 m spacing | Positions approximate; most names are placeholders ("Balsero - C") until confirmed |
+| 11 Metro Bus routes (1050, 1024, 1032, 1029, 69, 420, 1071, 1618, A55, LC, N02) | Hand-traced from the in-game "Vice-Dale County Transit System" poster | Route shapes good; scale checked against game-world coordinates |
+| 284 stops | Placed along routes at poster timepoints, crossings and ~210 m spacing | Positions approximate; most names are placeholders ("Balsero - C") until confirmed |
 | Central Line, Mule City Line, Mule Airport Line, ferry, Amloco, State Loop, Keys Loop | Community reports | Station names reported; positions and order reconstructed |
 | Frequencies | Estimates | Unknown until riders report ETAs |
+| 260 in-game places (shops, garages, safehouses, banks, races and more) | Open GTA 6 Map and gtadb.org community maps, CC BY 4.0, fitted onto the poster | Within a block or two; chapter unlocks from community guides |
 
 See [DATA.md](DATA.md) for every source, the scale calibration and how to
 correct things.
@@ -55,6 +56,7 @@ npm run build        # data + typecheck + production build into dist/
 npm run pdfs         # PDF line maps into public/maps/ (needs Playwright Chromium)
 npm run social       # icons, share card and campaign graphics
 npm run test:e2e     # browser smoke test against a built preview
+npm run pois         # re-import in-game places (downloads the pinned datasets)
 ```
 
 Project layout:
@@ -63,7 +65,8 @@ Project layout:
 data/                 editable sources: bus routes, rail/ferry/regional lines, districts, places, basemap
 scripts/build-data.mjs  places stops, shares transfers, names stops -> src/generated/network.json
 src/lib/planner.ts    headway-based multimodal router (Dijkstra over stop/ride graph)
-src/map/MapView.tsx   Leaflet map with a flat coordinate system (1 unit = ~14.5 m)
+scripts/import-pois.mjs  imports in-game places from the community maps -> data/pois/pois.json
+src/map/MapView.tsx   Leaflet map with a flat coordinate system (1 unit = ~7 m)
 src/ui/               Preact views
 src/shared/           geometry and poster SVG renderer shared by the app and scripts
 tools/trace/          the image-processing scripts used to trace the poster

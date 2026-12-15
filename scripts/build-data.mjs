@@ -17,8 +17,9 @@ import { cumulative, project, pointAt, dist, intersections } from '../src/shared
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
 
-const SCALE_M_PER_UNIT = 14.5;
-const BUS_SPACING = 30; // ~435 m between ordinary stops
+// Fitted against game-world coordinates from the community maps (see DATA.md).
+const SCALE_M_PER_UNIT = 7;
+const BUS_SPACING = 30; // ~210 m between ordinary stops
 const SHARE_DIST = 4.5; // a stop this close to another route's path is shared
 const MERGE_DIST = 9; // candidate stops closer than this along a route merge
 
@@ -36,6 +37,7 @@ const bus = read('data/lines/bus.json');
 const other = read('data/lines/rail-ferry-regional.json');
 const districts = read('data/districts.json').districts;
 const places = read('data/places.json').places;
+const pois = read('data/pois/pois.json').pois;
 const water = [...read('data/basemap.water.json').water, ...(read('data/basemap.extra.json').waterExtensions || []).map((w) => ({ outer: w.outer, holes: [] }))];
 const extra = read('data/basemap.extra.json');
 
@@ -375,7 +377,11 @@ const edgeWater = [
 const basemapWater = [...water, ...edgeWater];
 
 // ------------------------------------------------------------------ output
-const placesOut = places.map((p) => ({ ...p, district: p.district || nearestDistrict(p.at).id }));
+const placesOut = [
+  ...places.map((p) => ({ ...p, district: p.district || nearestDistrict(p.at).id })),
+  // in-game places from the community maps (scripts/import-pois.mjs); the game coordinates stay in data/ only
+  ...pois.map(({ game, srcId, also, ...p }) => ({ ...p, district: nearestDistrict(p.at).id })),
+];
 const network = {
   schema: 1,
   scaleMetersPerUnit: SCALE_M_PER_UNIT,
@@ -393,5 +399,5 @@ const outDir = join(root, 'src/generated');
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'network.json'), JSON.stringify(network));
 const nOn = network.stops.filter((s) => !s.offmap).length;
-console.log(`network.json: ${outLines.length} lines, ${network.stops.length} stops (${nOn} on map), ${placesOut.length} places`);
+console.log(`network.json: ${outLines.length} lines, ${network.stops.length} stops (${nOn} on map), ${places.length} places, ${pois.length} in-game places`);
 for (const l of outLines) console.log(`  ${l.id.padEnd(7)} ${String(l.stopIds.length).padStart(3)} stops  slot ${l.slot}`);

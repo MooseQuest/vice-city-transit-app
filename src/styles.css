@@ -546,6 +546,10 @@ select {
   font-weight: 600;
   font-size: 14px;
 }
+.notice-closed {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
 .group-title {
   font-size: 12.5px;
   text-transform: uppercase;
@@ -1577,6 +1581,118 @@ select {
 }
 .m-show-place-names .m-place-name {
   display: block;
+}
+/* in-game places from the community maps */
+.m-poi-wrap {
+  background: none;
+  border: 0;
+  display: none !important;
+}
+.m-show-pois .m-poi-wrap {
+  display: block !important;
+}
+.m-poi,
+.poi-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: #6b7685;
+  border: 1.5px solid #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  flex: none;
+}
+.m-poi svg,
+.poi-glyph svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.m-grp-story {
+  background: #c5221f;
+}
+.m-grp-shops {
+  background: #1a73e8;
+}
+.m-grp-activities {
+  background: #188038;
+}
+.m-grp-jobs {
+  background: #a35200;
+}
+.m-grp-sights {
+  background: #9334e6;
+}
+.m-poi-wrap.is-closed .m-poi {
+  opacity: 0.45;
+  filter: grayscale(0.85);
+}
+.m-poi-wrap:focus-visible .m-poi {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.poi-glyph {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  box-shadow: none;
+}
+.poi-glyph svg {
+  width: 15px;
+  height: 15px;
+}
+.row.is-closed .poi-glyph {
+  opacity: 0.45;
+  filter: grayscale(0.85);
+}
+.row.is-closed .row-title {
+  color: var(--text-3);
+}
+.row-sub .tag {
+  margin-left: 4px;
+}
+.poi-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.poi-sub .poi-glyph {
+  width: 22px;
+  height: 22px;
+  margin-right: 0;
+}
+.poi-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.poi-badges:empty {
+  display: none;
+}
+.story-card {
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 12px 14px 4px;
+  margin: 0 0 12px;
+}
+.story-card-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.story-card .seg {
+  background: var(--bg-3);
+}
+.story-controls .chips {
+  margin-top: 8px;
 }
 .m-pin-wrap {
   background: none;
