@@ -14,6 +14,8 @@ import { gameDuration } from '../lib/format';
 import { MODE_PATHS } from '../ui/common';
 import { isPoi, poiBadges, poiCategory } from '../lib/poi';
 import type { Place } from '../lib/types';
+import type { Holiday } from '../lib/holiday';
+import { HOLIDAY_PATTERN_ID, holidayDefs } from './holiday';
 
 const ll = (p: Pt): L.LatLngExpression => [-p[1], p[0]];
 const toPt = (l: L.LatLng): Pt => [l.lng, -l.lat];
@@ -93,6 +95,8 @@ class MapController {
   focusLayer = L.layerGroup();
   unsub: () => void;
   last: Partial<UiState> = {};
+  /** the water polygons, which take the holiday pattern */
+  water: L.Polygon[] = [];
   /** set once the rider pans, zooms or taps the map */
   userMoved = false;
   lastFit: 'initial' | 'selection' = 'initial';
@@ -285,7 +289,7 @@ class MapController {
   drawBase() {
     // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
     for (const w of net.basemap.water) {
-      L.polygon([w.outer.map(ll), ...w.holes.map((h) => h.map(ll))], { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map);
+      this.water.push(L.polygon([w.outer.map(ll), ...w.holes.map((h) => h.map(ll))], { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map));
     }
     for (const a of net.basemap.areas) {
       L.polygon(a.outer.map(ll), { pane: 'water', className: `m-area m-area-${a.kind}`, stroke: false, interactive: false }).addTo(this.map);
@@ -585,6 +589,7 @@ class MapController {
       host.dataset.style = s.mapStyle;
       this.declutter(); // the poster style uses heavier label type
     }
+    if (force || prev.holiday !== s.holiday) this.applyHoliday(s.holiday);
     host.classList.toggle('m-picking', !!s.pick);
 
     const itin = s.selected != null ? s.results[s.selected] : null;
@@ -623,6 +628,20 @@ class MapController {
     }
     if (prev.fitToken !== s.fitToken && !force) this.fit();
     this.last = { ...s };
+  }
+
+  /** Fill the water with the holiday's pattern, or plain water again. */
+  applyHoliday(h: Holiday | null) {
+    const svg = this.map.getPane('water')?.querySelector('svg');
+    if (!svg) return;
+    svg.querySelector('defs.m-holiday-defs')?.remove();
+    if (h) svg.insertBefore(holidayDefs(h), svg.firstChild);
+    for (const w of this.water) {
+      const el = w.getElement() as SVGElement | undefined;
+      // CSSOM, not a style attribute: the CSP allows this
+      if (h) el?.style.setProperty('fill', `url(#${HOLIDAY_PATTERN_ID})`);
+      else el?.style.removeProperty('fill');
+    }
   }
 
   drawPins() {

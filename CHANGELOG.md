@@ -24,6 +24,12 @@ All notable changes to VCT are listed here. Versions follow
 - An "In-game places" list grouped by category, from the home screen.
 - `npm run pois` re-imports the places from pinned, checksummed copies of
   the datasets; corrections go in `data/pois/overrides.json`.
+- Holiday themes: on New Year's, Valentine's Day, St. Patrick's Day, the
+  Fourth of July, Halloween, Thanksgiving and through December, the water
+  on the map takes a holiday pattern (snowflakes, hearts, shamrocks, stars,
+  bats, leaves) in every map style, and a garland hangs from the top bar.
+  It goes by the device's own date, can be turned off in Settings, and
+  `?holiday=halloween` (or `none`) previews a theme.
 
 ### Changed
 - Map scale: about 7 m per map unit instead of 14.5 m, measured against

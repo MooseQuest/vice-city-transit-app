@@ -10,10 +10,9 @@ support@moosequest.net.
 ## Stored on your device
 
 Your map style, travel-mode choices, in-game clock setting, story chapter
-and game edition, analytics opt-out choice and any ETA reports you save
-are kept in your browser's
-local storage. They never leave your device unless described below.
-Clearing site data removes them.
+and game edition, holiday theme setting, analytics opt-out choice and any
+ETA reports you save are kept in your browser's local storage. They never
+leave your device unless described below. Clearing site data removes them.
 
 ## Anonymous usage statistics (PostHog)
 

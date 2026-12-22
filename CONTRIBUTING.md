@@ -52,6 +52,11 @@ files, extracted assets, or screenshots you do not own.
    [docs/ANALYTICS.md](docs/ANALYTICS.md).
 6. Open a pull request using the template.
 
+Holiday themes: the dates are in `src/lib/holiday.ts`, the water motifs in
+`src/map/holiday.ts`, their colors in the "holiday themes" part of
+`src/styles.css`, and the top bar garlands in `src/assets/holiday/`. Add
+`?holiday=<name>` to the address to look at one on any day.
+
 ## Licensing of contributions
 
 By contributing you agree that your code is licensed under the MIT

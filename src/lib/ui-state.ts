@@ -2,6 +2,7 @@
 import { getClock, type ClockState } from './clock';
 import { load, save } from './storage';
 import { createStore } from './store';
+import { activeHoliday, holidayPreview, type Holiday } from './holiday';
 import { isChapter, type Chapter, type Edition } from './poi';
 import type { Endpoint, Itinerary, Mode } from './types';
 
@@ -36,6 +37,10 @@ export interface UiState {
   storyAsked: boolean;
   /** draw the in-game places (shops, garages, jobs) on the map */
   showPois: boolean;
+  /** dress the map and top bar up on holidays */
+  holidays: boolean;
+  /** the holiday theme showing now, if any */
+  holiday: Holiday | null;
 }
 
 const prefersDark = (() => {
@@ -73,7 +78,20 @@ export const ui = createStore<UiState>({
   })(),
   storyAsked: load<unknown>('storyAsked', false) === true,
   showPois: load<unknown>('showPois', true) !== false,
+  holidays: load<unknown>('holidays', true) !== false,
+  holiday: null,
 });
+
+/** `?holiday=` in the page address, read once: a theme to preview, or none */
+const preview = typeof location === 'undefined' ? undefined : holidayPreview(location.search);
+
+/** Pick the holiday theme again: at start, when the setting changes, and as days pass. */
+export function refreshHoliday(now = new Date()): void {
+  const s = ui.get();
+  const holiday = activeHoliday(s.holidays, preview, now);
+  if (holiday !== s.holiday) ui.set({ holiday });
+}
+refreshHoliday();
 
 ui.subscribe(() => {
   const s = ui.get();
@@ -83,6 +101,7 @@ ui.subscribe(() => {
   save('edition', s.edition);
   save('storyAsked', s.storyAsked);
   save('showPois', s.showPois);
+  save('holidays', s.holidays);
 });
 
 export function requestFit(): void {

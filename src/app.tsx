@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { REPO_URL, SUPPORT_EMAIL } from './config';
 import { track, trackPageview } from './lib/analytics';
 import { nowGameMin } from './lib/clock';
@@ -8,7 +8,7 @@ import { lineById, placeById, stopById } from './lib/net';
 import { POI_CATEGORIES } from './lib/poi';
 import { useRoute, type Route } from './lib/route';
 import { useStore } from './lib/store';
-import { ui, type SheetSize } from './lib/ui-state';
+import { refreshHoliday, ui, type SheetSize } from './lib/ui-state';
 import { MapView } from './map/MapView';
 import { About, Privacy } from './ui/About';
 import { Icon, Link } from './ui/common';
@@ -63,7 +63,24 @@ export function App() {
   const route = useRoute();
   const sheet = useStore(ui, (s) => s.sheet);
   const pick = useStore(ui, (s) => s.pick);
+  const holiday = useStore(ui, (s) => s.holiday);
   const body = useRef<HTMLDivElement>(null);
+  // the holiday theme is styled from <html data-holiday>, before the first paint
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (holiday) root.dataset.holiday = holiday;
+    else delete root.dataset.holiday;
+  }, [holiday]);
+  // a tab or home screen app can stay open for days: look at the date again now and then
+  useEffect(() => {
+    const again = () => document.visibilityState === 'visible' && refreshHoliday();
+    document.addEventListener('visibilitychange', again);
+    const t = setInterval(again, 10 * 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      clearInterval(t);
+    };
+  }, []);
   useEffect(() => {
     trackPageview();
     document.title = route.view === 'home' ? TITLES.home : `${pageTitle(route)} - VCT`;

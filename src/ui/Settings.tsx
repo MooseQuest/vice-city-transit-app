@@ -5,7 +5,8 @@ import { clearClock, DEFAULT_SECONDS_PER_MINUTE, nowGameMin, setClock } from '..
 import { clockTime } from '../lib/format';
 import type { Route } from '../lib/route';
 import { useStore } from '../lib/store';
-import { ui, type MapStyle } from '../lib/ui-state';
+import { HOLIDAYS } from '../lib/holiday';
+import { refreshHoliday, ui, type MapStyle } from '../lib/ui-state';
 import { Link, PanelHeader } from './common';
 import { TimePicker } from './TimePicker';
 import { StoryControls } from './Story';
@@ -14,6 +15,8 @@ export function Settings({ route }: { route: Route }) {
   const clock = useStore(ui, (s) => s.clock);
   const style = useStore(ui, (s) => s.mapStyle);
   const showPois = useStore(ui, (s) => s.showPois);
+  const holidays = useStore(ui, (s) => s.holidays);
+  const holiday = useStore(ui, (s) => s.holiday);
   const storyRef = useRef<HTMLHeadingElement>(null);
   const now = nowGameMin(clock);
   const [time, setTime] = useState<number | null>(now != null ? Math.round(now) % 1440 : null);
@@ -90,6 +93,23 @@ export function Settings({ route }: { route: Route }) {
             </button>
           ))}
         </div>
+        <label class="toggle">
+          <input
+            type="checkbox"
+            checked={holidays}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              ui.set({ holidays: on });
+              refreshHoliday();
+              track('holidays_toggled', { on });
+            }}
+          />
+          <span>Holiday themes</span>
+        </label>
+        <p class="fineprint">
+          {holiday ? `Now showing: ${HOLIDAYS[holiday].name}. ` : ''}
+          The water and the top bar dress up for New Year's, Valentine's Day, St. Patrick's Day, the Fourth of July, Halloween, Thanksgiving and the winter holidays, going by your device's date.
+        </p>
       </section>
       <section>
         <h3 class="group-title">Privacy</h3>

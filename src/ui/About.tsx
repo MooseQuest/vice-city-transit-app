@@ -63,7 +63,7 @@ export function Privacy() {
       <PanelHeader title="Privacy" />
       <p>VCT has no accounts, no ads and sets no cookies. Here is everything it does with data.</p>
       <h3>On your device</h3>
-      <p>Your map style, travel-mode choices, in-game clock, story chapter and edition, and the ETA reports you save are stored in your browser's local storage. Clear your site data to remove them.</p>
+      <p>Your map style, travel-mode choices, in-game clock, story chapter and edition, holiday theme setting, and the ETA reports you save are stored in your browser's local storage. Clear your site data to remove them.</p>
       <h3>Anonymous usage statistics (PostHog)</h3>
       <p>
         On vicecity.moosequest.app we count page views and feature use (for example: a trip was planned between two neighborhoods, a PDF was downloaded, an ETA was reported) with PostHog, hosted in the United States. Events use a random identifier kept in local storage, not your name or email. We do not record sessions or keystrokes. Statistics are off if your browser sends Do Not Track or Global Privacy Control, and you can switch them off in <Link view="settings">Settings</Link>.

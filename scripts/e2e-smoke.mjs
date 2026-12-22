@@ -226,6 +226,44 @@ await check('story chapter is asked once and fades places that open later', desk
   // WebKit notes on the reload that the page is not cross-origin isolated
 }, /not cross-origin isolated/i);
 
+await check('holiday themes follow the date and can be turned off', desktop, async (p) => {
+  const theme = () =>
+    p.evaluate(() => {
+      const water = document.querySelector('path.m-water');
+      return {
+        holiday: document.documentElement.dataset.holiday || null,
+        fill: water ? getComputedStyle(water).fill : '',
+        pattern: !!document.querySelector('.leaflet-pane svg pattern#m-holiday-water .hp-motifs > *'),
+        garland: getComputedStyle(document.querySelector('.topbar'), '::after').backgroundImage,
+      };
+    });
+  // Christmas Eve: the winter theme
+  await p.clock.setFixedTime(new Date(2026, 11, 24, 12));
+  await p.goto(base + '/');
+  await p.waitForSelector('path.m-water');
+  let t = await theme();
+  if (t.holiday !== 'winter' || !t.fill.includes('m-holiday-water') || !t.pattern || !/winter[^/]*\.svg/.test(t.garland)) throw new Error(`no winter theme on Christmas Eve: ${JSON.stringify(t)}`);
+  // the setting turns it off, and it stays off
+  await p.goto(base + '/#/settings');
+  await p.waitForSelector('text=Now showing: Winter holidays.');
+  await p.click('label.toggle:has-text("Holiday themes") input');
+  t = await theme();
+  if (t.holiday || t.fill.includes('url(') || t.pattern || t.garland !== 'none') throw new Error(`theme still on after turning it off: ${JSON.stringify(t)}`);
+  await p.reload();
+  await p.waitForSelector('path.m-water');
+  if ((await theme()).holiday) throw new Error('the holiday setting did not stick');
+  await p.click('label.toggle:has-text("Holiday themes") input');
+  // an ordinary day has no theme, and ?holiday= previews one
+  await p.clock.setFixedTime(new Date(2027, 5, 10, 12));
+  await p.goto(base + '/');
+  await p.waitForSelector('path.m-water');
+  if ((await theme()).holiday) throw new Error('a theme showed on an ordinary day');
+  await p.goto(base + '/?holiday=halloween#/');
+  await p.waitForSelector('path.m-water');
+  t = await theme();
+  if (t.holiday !== 'halloween' || !t.pattern) throw new Error(`?holiday=halloween did not preview: ${JSON.stringify(t)}`);
+}, /not cross-origin isolated/i);
+
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
   await p.fill('#from', 'little cuba');

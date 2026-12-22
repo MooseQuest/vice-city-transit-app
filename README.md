@@ -23,6 +23,10 @@ app, as a reference guide: it cannot see your game or your position.
 - **Lines and stops**: strip maps for every line in both directions,
   transfers, departures and nearby places.
 - **Map styles**: standard (Google Maps-like), in-game poster, and night.
+  On holidays the water and the top bar dress up (snowflakes in December,
+  hearts on Valentine's Day, bats at Halloween and so on); add
+  `?holiday=halloween` to the address to preview a theme, or `?holiday=none`
+  to see the plain map.
 - **Printable PDF maps** for every line and the whole system, in the style
   of the in-game bus-stop posters.
 - **Crowd-sourced timetables**: riders report ETAs at stops; reports are
