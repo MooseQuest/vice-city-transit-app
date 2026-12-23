@@ -1677,6 +1677,32 @@ select {
 .poi-badges:empty {
   display: none;
 }
+.announce {
+  position: relative;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brand-2);
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 10px 44px 2px 14px;
+  margin: 0 0 12px;
+}
+.announce-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.announce-title {
+  margin: 2px 0 4px;
+  font-size: 15px;
+}
+.announce-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
 .story-card {
   border: 1px solid var(--border);
   background: var(--bg-2);

@@ -3,6 +3,14 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-23
+
+### Added
+- A what's-new card on the home screen for in-game places and holiday
+  themes, shown December 23 to 27, 2026 by the device's date. It waits
+  until the story question is answered or skipped, links to the places
+  list and the holiday setting, and stays closed once closed or used.
+
 ## [1.1.0] - 2026-12-15
 
 ### Added

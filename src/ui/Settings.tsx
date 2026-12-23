@@ -18,6 +18,7 @@ export function Settings({ route }: { route: Route }) {
   const holidays = useStore(ui, (s) => s.holidays);
   const holiday = useStore(ui, (s) => s.holiday);
   const storyRef = useRef<HTMLHeadingElement>(null);
+  const holidayRef = useRef<HTMLLabelElement>(null);
   const now = nowGameMin(clock);
   const [time, setTime] = useState<number | null>(now != null ? Math.round(now) % 1440 : null);
   const [speed, setSpeed] = useState(String(clock?.secondsPerMinute ?? DEFAULT_SECONDS_PER_MINUTE));
@@ -27,6 +28,7 @@ export function Settings({ route }: { route: Route }) {
   useEffect(() => {
     if (route.params.get('focus') === 'clock') timeRef.current?.focus();
     if (route.params.get('focus') === 'story') storyRef.current?.scrollIntoView({ block: 'start' });
+    if (route.params.get('focus') === 'holidays') holidayRef.current?.scrollIntoView({ block: 'center' });
   }, []);
   const saveClock = (e: Event) => {
     e.preventDefault();
@@ -93,7 +95,7 @@ export function Settings({ route }: { route: Route }) {
             </button>
           ))}
         </div>
-        <label class="toggle">
+        <label class="toggle" ref={holidayRef}>
           <input
             type="checkbox"
             checked={holidays}

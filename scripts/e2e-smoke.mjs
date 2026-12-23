@@ -264,6 +264,28 @@ await check('holiday themes follow the date and can be turned off', desktop, asy
   if (t.holiday !== 'halloween' || !t.pattern) throw new Error(`?holiday=halloween did not preview: ${JSON.stringify(t)}`);
 }, /not cross-origin isolated/i);
 
+await check('the what\'s-new card shows during its five days and stays closed', desktop, async (p) => {
+  await p.clock.setFixedTime(new Date(2026, 11, 24, 12));
+  await p.goto(base + '/');
+  // it waits for the story question to be answered or skipped
+  await p.waitForSelector('.story-card');
+  if (await p.$('.announce')) throw new Error('the card showed alongside the story question');
+  await p.click('.story-card button:has-text("Skip")');
+  await p.waitForSelector('.announce:has-text("In-game places and holiday themes")');
+  await p.click('.announce a:has-text("Holiday themes")');
+  await p.waitForSelector('label.toggle:has-text("Holiday themes")');
+  await p.goto(base + '/');
+  await p.waitForSelector('text=Get directions');
+  if (await p.$('.announce')) throw new Error('the card came back after it was used');
+  // after its last day nobody sees it
+  await p.clock.setFixedTime(new Date(2026, 11, 28, 9));
+  await p.evaluate(() => localStorage.removeItem('vct:announce:places-holidays'));
+  await p.goto(base + '/#/lines');
+  await p.goto(base + '/');
+  await p.waitForSelector('text=Get directions');
+  if (await p.$('.announce')) throw new Error('the card showed after its last day');
+});
+
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
   await p.fill('#from', 'little cuba');
