@@ -284,7 +284,8 @@ await check('the what\'s-new card shows during its five days and stays closed', 
   await p.goto(base + '/');
   await p.waitForSelector('text=Get directions');
   if (await p.$('.announce')) throw new Error('the card showed after its last day');
-});
+  // WebKit notes on each new page load that the page is not cross-origin isolated
+}, /not cross-origin isolated/i);
 
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
