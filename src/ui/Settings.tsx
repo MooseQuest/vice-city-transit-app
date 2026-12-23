@@ -5,13 +5,19 @@ import { clearClock, DEFAULT_SECONDS_PER_MINUTE, nowGameMin, setClock } from '..
 import { clockTime } from '../lib/format';
 import type { Route } from '../lib/route';
 import { useStore } from '../lib/store';
-import { ui, type MapStyle } from '../lib/ui-state';
+import { HOLIDAYS } from '../lib/holiday';
+import { refreshHoliday, ui, type MapStyle } from '../lib/ui-state';
 import { Link, PanelHeader } from './common';
 import { TimePicker } from './TimePicker';
+import { StoryControls } from './Story';
 
 export function Settings({ route }: { route: Route }) {
   const clock = useStore(ui, (s) => s.clock);
   const style = useStore(ui, (s) => s.mapStyle);
+  const showPois = useStore(ui, (s) => s.showPois);
+  const holidays = useStore(ui, (s) => s.holidays);
+  const holiday = useStore(ui, (s) => s.holiday);
+  const storyRef = useRef<HTMLHeadingElement>(null);
   const now = nowGameMin(clock);
   const [time, setTime] = useState<number | null>(now != null ? Math.round(now) % 1440 : null);
   const [speed, setSpeed] = useState(String(clock?.secondsPerMinute ?? DEFAULT_SECONDS_PER_MINUTE));
@@ -20,6 +26,7 @@ export function Settings({ route }: { route: Route }) {
   const timeRef = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (route.params.get('focus') === 'clock') timeRef.current?.focus();
+    if (route.params.get('focus') === 'story') storyRef.current?.scrollIntoView({ block: 'start' });
   }, []);
   const saveClock = (e: Event) => {
     e.preventDefault();
@@ -59,6 +66,25 @@ export function Settings({ route }: { route: Route }) {
         </form>
       </section>
       <section>
+        <h3 class="group-title" id="story" ref={storyRef}>
+          Story progress
+        </h3>
+        <p class="fineprint">Shops, garages and jobs open as the story goes on. VCT fades the in-game places you cannot use yet and marks the ones that need the Ultimate Edition.</p>
+        <StoryControls via="settings" />
+        <label class="toggle">
+          <input
+            type="checkbox"
+            checked={showPois}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              ui.set({ showPois: on });
+              track('pois_toggled', { on, via: 'settings' });
+            }}
+          />
+          <span>Show in-game places on the map</span>
+        </label>
+      </section>
+      <section>
         <h3 class="group-title">Map style</h3>
         <div class="seg" role="radiogroup" aria-label="Map style">
           {([['maps', 'Standard'], ['poster', 'In-game poster'], ['dark', 'Night']] as [MapStyle, string][]).map(([k, label]) => (
@@ -67,6 +93,23 @@ export function Settings({ route }: { route: Route }) {
             </button>
           ))}
         </div>
+        <label class="toggle">
+          <input
+            type="checkbox"
+            checked={holidays}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              ui.set({ holidays: on });
+              refreshHoliday();
+              track('holidays_toggled', { on });
+            }}
+          />
+          <span>Holiday themes</span>
+        </label>
+        <p class="fineprint">
+          {holiday ? `Now showing: ${HOLIDAYS[holiday].name}. ` : ''}
+          The water and the top bar dress up for New Year's, Valentine's Day, St. Patrick's Day, the Fourth of July, Halloween, Thanksgiving and the winter holidays, going by your device's date.
+        </p>
       </section>
       <section>
         <h3 class="group-title">Privacy</h3>

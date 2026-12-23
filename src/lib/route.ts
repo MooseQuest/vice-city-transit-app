@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'preact/hooks';
 
 export interface Route {
-  view: 'home' | 'directions' | 'lines' | 'line' | 'stop' | 'place' | 'report' | 'downloads' | 'about' | 'privacy' | 'settings';
+  view: 'home' | 'directions' | 'lines' | 'line' | 'stop' | 'place' | 'places' | 'report' | 'downloads' | 'about' | 'privacy' | 'settings';
   id?: string;
   params: URLSearchParams;
 }
 
-const VIEWS = new Set(['directions', 'lines', 'line', 'stop', 'place', 'report', 'downloads', 'about', 'privacy', 'settings']);
+const VIEWS = new Set(['directions', 'lines', 'line', 'stop', 'place', 'places', 'report', 'downloads', 'about', 'privacy', 'settings']);
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, '');

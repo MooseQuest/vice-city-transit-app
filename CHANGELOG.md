@@ -3,6 +3,43 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-15
+
+### Added
+- In-game places on the map: 260 shops, garages, safehouses, banks,
+  payday loan stores, Smash 'n' Grab stores, fences, gang hideouts, gyms,
+  races, arcades, nightclubs and landmarks across Vice City, from the Open
+  GTA 6 Map and gtadb.org community maps (CC BY 4.0, credited in the app,
+  LICENSE-DATA.md and NOTICE.md). They show from the second zoom step,
+  keep clear of stations and district names, and can be hidden in Settings.
+- Story progress: a first-visit question (skip it if you like) and a
+  Settings section ask which chapter you are in, or whether you finished
+  the story, and which edition you play. Places that open in a later
+  chapter, safehouses you have moved out of, and Ultimate Edition stores on
+  the Standard Edition are faded and badged ("From Chapter 3", "Chapter 3
+  only", "Ultimate Edition"); nothing is hidden.
+- In-game places can be searched by name or by what players call them
+  ("ammu-nation", "pay n spray", "safehouse") and used as a trip start or
+  destination. A trip to a place that is not open to you yet says so.
+- An "In-game places" list grouped by category, from the home screen.
+- `npm run pois` re-imports the places from pinned, checksummed copies of
+  the datasets; corrections go in `data/pois/overrides.json`.
+- Holiday themes: on New Year's, Valentine's Day, St. Patrick's Day, the
+  Fourth of July, Halloween, Thanksgiving and through December, the water
+  on the map takes a holiday pattern (snowflakes, hearts, shamrocks, stars,
+  bats, leaves) in every map style, and a garland hangs from the top bar.
+  It goes by the device's own date, can be turned off in Settings, and
+  `?holiday=halloween` (or `none`) previews a theme.
+
+### Changed
+- Map scale: about 7 m per map unit instead of 14.5 m, measured against
+  game-world coordinates. Distances, walking times and ride times are
+  roughly half what they were. The route lengths published by the
+  community, which the old scale was based on, are about twice what the
+  game coordinates give (see DATA.md).
+- The home screen tile for PDF maps is now "In-game places"; PDF maps stay
+  in the main menu.
+
 ## [1.0.9] - 2026-12-01
 
 Fixes from a security review. No visitor or link could run script on the

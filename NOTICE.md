@@ -43,3 +43,15 @@ the app's Settings. Forks and local builds send nothing. Full notice:
 
 Community information used to reconstruct services and names is credited
 in [DATA.md](DATA.md#sources).
+
+## Third-party data
+
+In-game place locations are adapted from:
+
+- Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0 -
+  https://github.com/fbritoferreira/gta6
+- GTA VI Landmarks Data (CC BY 4.0) - https://map.gtadb.org - gtadb.org
+  and all contributors
+
+Details and the changes VCT made: [LICENSE-DATA.md](LICENSE-DATA.md).
+VCT only takes names, types and positions from them.

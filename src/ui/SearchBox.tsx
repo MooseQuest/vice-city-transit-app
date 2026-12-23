@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { placeById } from '../lib/net';
+import { isPoi } from '../lib/poi';
 import { search, type SearchHit } from '../lib/search';
+import { useStore } from '../lib/store';
+import { ui } from '../lib/ui-state';
+import { poiNote } from './Story';
 import type { Endpoint } from '../lib/types';
 import { Icon, setBadgeColors } from './common';
 
@@ -26,7 +31,15 @@ export function SearchBox({ id, label, placeholder, value, onPick, onPickOnMap, 
   useEffect(() => {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);
+  const chapter = useStore(ui, (s) => s.chapter);
+  const edition = useStore(ui, (s) => s.edition);
   const hits = open ? search(q, { types, limit: 8 }) : [];
+  /** in-game places say when they open */
+  const note = (h: SearchHit) => {
+    const p = h.type === 'place' ? placeById.get(h.id) : undefined;
+    const n = p && isPoi(p) ? poiNote(p, chapter, edition) : '';
+    return n ? ` - ${n}` : '';
+  };
   const listId = `${id}-list`;
   const choose = (h: SearchHit) => {
     setOpen(false);
@@ -110,7 +123,10 @@ export function SearchBox({ id, label, placeholder, value, onPick, onPickOnMap, 
               )}
               <span class="sb-text">
                 <span class="sb-title">{h.title}</span>
-                <span class="sb-sub">{h.subtitle}</span>
+                <span class="sb-sub">
+                  {h.subtitle}
+                  {note(h)}
+                </span>
               </span>
             </li>
           ))}

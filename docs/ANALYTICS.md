@@ -37,7 +37,12 @@ channels, devices, browsers and countries, plus Core Web Vitals per page.
 | `itinerary_opened` | Option opened | `index`, `game_min`, `lines`, `transfers`, `clock_set` (game clock already set) |
 | `mode_toggled` | Mode chip | `mode`, `on` |
 | `pick_on_map` | Map pick | `target` |
-| `line_viewed` / `stop_viewed` / `place_viewed` | Detail pages | id fields |
+| `line_viewed` / `stop_viewed` / `place_viewed` | Detail pages | id fields; `poi_category` for in-game places |
+| `chapter_set` | Story chapter picked | `chapter` (1 to 5 or `finished`), `via` (`welcome` or `settings`) |
+| `chapter_skipped` | First-visit story question skipped | |
+| `edition_set` | Game edition picked | `edition` (`standard` or `ultimate`), `via` |
+| `pois_toggled` | In-game places shown or hidden on the map | `on`, `via` |
+| `holidays_toggled` | Holiday themes turned on or off in Settings | `on` |
 | `pdf_downloaded` | PDF link | `line_id`, `from` |
 | `eta_observation` | ETA report saved | `stop_id`, `stop_name`, `line_id`, `observed_min`, `eta_min`, `wait_min`, `arrived_min`, `platform` |
 | `eta_override_used` | Rider entered a stop ETA in a trip | `stop_id`, `line_id` |

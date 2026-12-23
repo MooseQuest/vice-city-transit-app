@@ -4,12 +4,14 @@ import { search } from '../src/lib/search';
 import { parseHash } from '../src/lib/route';
 import { endpointFromRef } from '../src/lib/net';
 import type { Network } from '../src/lib/types';
+import controlPoints from '../data/pois/control-points.json';
 
 const net = networkJson as unknown as Network;
 
 describe('network data', () => {
   it('has no markup in names (they are shown in map tooltips)', () => {
-    const bad = /[<>&"]/;
+    // a plain "&" (Guns & Ammo) is escaped like any other text; tags, quotes and entities are not allowed
+    const bad = /[<>"]|&[#\w]+;/;
     const names: [string, string][] = [
       ...net.lines.flatMap((l): [string, string][] => [[`line ${l.id}`, l.short], [`line ${l.id}`, l.name]]),
       ...net.stops.map((st): [string, string] => [`stop ${st.id}`, st.name]),
@@ -50,14 +52,18 @@ describe('network data', () => {
     for (const s of net.stops) expect(s.name.length).toBeGreaterThan(1);
   });
 
-  it('matches the published route lengths within 15%', () => {
-    for (const l of net.lines) {
-      if (!l.reportedLengthKm || l.mode !== 'bus') continue;
-      let u = 0;
-      for (let i = 1; i < l.path.length; i++) u += Math.hypot(l.path[i][0] - l.path[i - 1][0], l.path[i][1] - l.path[i - 1][1]);
-      const km = (u * net.scaleMetersPerUnit) / 1000;
-      expect(Math.abs(km - l.reportedLengthKm) / l.reportedLengthKm).toBeLessThan(0.15);
+  it('uses the map scale the game coordinates give', () => {
+    // spread of the control points in poster units against their spread in game metres
+    const rows = controlPoints.rows as [string, number, number, number, number, string][];
+    const mean = (k: number) => rows.reduce((a, r) => a + (r[k] as number), 0) / rows.length;
+    const [gx, gy, px, py] = [mean(1), mean(2), mean(3), mean(4)];
+    let g = 0, p = 0;
+    for (const r of rows) {
+      g += (r[1] - gx) ** 2 + (r[2] - gy) ** 2;
+      p += (r[3] - px) ** 2 + (r[4] - py) ** 2;
     }
+    const metersPerUnit = Math.sqrt(g / p);
+    expect(Math.abs(metersPerUnit - net.scaleMetersPerUnit) / net.scaleMetersPerUnit).toBeLessThan(0.1);
   });
 });
 

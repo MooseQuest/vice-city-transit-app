@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { REPO_URL, SUPPORT_EMAIL } from './config';
 import { track, trackPageview } from './lib/analytics';
 import { nowGameMin } from './lib/clock';
 import { clockTime } from './lib/format';
 import { lineById, placeById, stopById } from './lib/net';
+import { POI_CATEGORIES } from './lib/poi';
 import { useRoute, type Route } from './lib/route';
 import { useStore } from './lib/store';
-import { ui, type SheetSize } from './lib/ui-state';
+import { refreshHoliday, ui, type SheetSize } from './lib/ui-state';
 import { MapView } from './map/MapView';
 import { About, Privacy } from './ui/About';
 import { Icon, Link } from './ui/common';
@@ -16,6 +17,7 @@ import { Downloads } from './ui/Downloads';
 import { Home } from './ui/Home';
 import { Report } from './ui/Report';
 import { Settings } from './ui/Settings';
+import { PlacesList } from './ui/Story';
 import { LineDetail, LinesList, PlaceDetail, StopDetail } from './ui/Transit';
 
 const NAV: { view: Route['view']; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
@@ -35,6 +37,7 @@ const TITLES: Record<string, string> = {
   about: 'About',
   privacy: 'Privacy',
   settings: 'Settings',
+  places: 'In-game places',
 };
 
 /** The tab title names the line, stop or place itself, never raw text from the link. */
@@ -46,24 +49,45 @@ function pageTitle(route: Route): string {
   }
   if (route.view === 'stop') return stopById.get(id)?.name || 'Stop not found';
   if (route.view === 'place') return placeById.get(id)?.name || 'Place not found';
+  if (route.view === 'places') {
+    const cat = route.params.get('cat') || '';
+    return Object.hasOwn(POI_CATEGORIES, cat) ? POI_CATEGORIES[cat].plural : TITLES.places;
+  }
   return TITLES[route.view] || 'VCT';
 }
 
 /** Views about a place on the map open the phone sheet at half height so the map stays usable. */
-const MAP_VIEWS = new Set<Route['view']>(['home', 'directions', 'line', 'stop', 'place']);
+const MAP_VIEWS = new Set<Route['view']>(['home', 'directions', 'line', 'stop', 'place', 'places']);
 
 export function App() {
   const route = useRoute();
   const sheet = useStore(ui, (s) => s.sheet);
   const pick = useStore(ui, (s) => s.pick);
+  const holiday = useStore(ui, (s) => s.holiday);
   const body = useRef<HTMLDivElement>(null);
+  // the holiday theme is styled from <html data-holiday>, before the first paint
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (holiday) root.dataset.holiday = holiday;
+    else delete root.dataset.holiday;
+  }, [holiday]);
+  // a tab or home screen app can stay open for days: look at the date again now and then
+  useEffect(() => {
+    const again = () => document.visibilityState === 'visible' && refreshHoliday();
+    document.addEventListener('visibilitychange', again);
+    const t = setInterval(again, 10 * 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      clearInterval(t);
+    };
+  }, []);
   useEffect(() => {
     trackPageview();
     document.title = route.view === 'home' ? TITLES.home : `${pageTitle(route)} - VCT`;
     body.current?.scrollTo({ top: 0 });
     if (route.view !== 'directions') ui.set({ selected: null, optionsOnMap: false });
     ui.set({ sheet: MAP_VIEWS.has(route.view) ? 'half' : 'full' });
-  }, [route.view, route.id]);
+  }, [route.view, route.id, route.view === 'places' ? route.params.get('cat') : '']);
   // opening a trip option starts at its summary, not where the list was scrolled to
   const option = route.params.get('i');
   useEffect(() => {
@@ -199,6 +223,8 @@ function View({ route }: { route: Route }) {
       return <StopDetail route={route} />;
     case 'place':
       return <PlaceDetail route={route} />;
+    case 'places':
+      return <PlacesList route={route} />;
     case 'report':
       return <Report route={route} />;
     case 'downloads':

@@ -60,6 +60,13 @@ export interface Place {
   approx?: boolean;
   description?: string;
   aka?: string[];
+  /** in-game places from the community maps (see data/pois/): earliest story chapter it is open in */
+  chapter?: number;
+  /** last chapter it is used in (safehouses) */
+  until?: number;
+  edition?: 'ultimate';
+  /** dataset the in-game place came from; curated places have none */
+  src?: 'ogm' | 'gtadb';
 }
 
 export interface WaterPoly {

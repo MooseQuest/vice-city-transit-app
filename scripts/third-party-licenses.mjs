@@ -27,5 +27,11 @@ for (const [name, version] of [...seen].sort((a, b) => a[0].localeCompare(b[0]))
   out.push(`## ${name} ${version}`, '', `License: ${lic}${pkg.homepage ? `  \nHomepage: ${pkg.homepage}` : ''}`, '');
   if (file) out.push('```', readFileSync(join(dir, file), 'utf8').trim(), '```', '');
 }
+// data shipped in the bundle that comes from other projects (see LICENSE-DATA.md)
+const pois = JSON.parse(readFileSync(join(root, 'data/pois/pois.json'), 'utf8'));
+out.push('# Third-party data', '', 'In-game place locations in `src/generated/network.json`, adapted by VCT (see LICENSE-DATA.md).', '');
+for (const s of Object.values(pois.sources)) {
+  out.push(`## ${s.name}`, '', `License: ${s.license} (https://creativecommons.org/licenses/by/4.0/)  \nBy: ${s.by}  \nSource: ${s.site} (commit ${s.commit})  \nCredit: ${s.attribution}`, '');
+}
 writeFileSync(join(root, 'THIRD_PARTY_LICENSES.md'), out.join('\n') + '\n');
 console.log(`THIRD_PARTY_LICENSES.md: ${seen.size} packages`);

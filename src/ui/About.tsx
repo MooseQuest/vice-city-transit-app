@@ -21,9 +21,28 @@ export function About() {
         </li>
         <li>Train, Metro Mule, ferry, Amloco and regional loop services and stop names reported by the player community.</li>
         <li>Neighborhoods as printed on the poster and points of interest named in community guides.</li>
+        <li>
+          {net.places.filter((p) => p.src).length} <Link view="places">in-game places</Link> (shops, garages, safehouses, jobs and activities) with the story chapter each opens in.
+        </li>
       </ul>
       <p>
-        Anything marked <em>estimate</em>, <em>community reported</em> or <em>name unverified</em> still needs confirming in game. Frequencies are estimates until enough riders <Link view="report">report the ETAs</Link> they see at stops. Distances use a scale of about 14.5 m per map unit, calibrated against published route lengths. Times assume 6 real seconds per in-game minute.
+        Anything marked <em>estimate</em>, <em>community reported</em> or <em>name unverified</em> still needs confirming in game. Frequencies are estimates until enough riders <Link view="report">report the ETAs</Link> they see at stops. Distances use a scale of about 7 m per map unit, measured against game-world coordinates from the community maps below. Times assume 6 real seconds per in-game minute.
+      </p>
+      <h3>Map data credits</h3>
+      <p class="fineprint">
+        In-game place locations: Map data from{' '}
+        <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noopener noreferrer">
+          Open GTA 6 Map
+        </a>{' '}
+        (fbritoferreira and contributors), CC BY 4.0. GTA VI Landmarks Data from{' '}
+        <a href="https://map.gtadb.org" target="_blank" rel="noopener noreferrer">
+          gtadb.org
+        </a>{' '}
+        (gtadb.org and all contributors), CC BY 4.0. VCT changed the data: it keeps only names, types and positions, fits the positions onto the transit poster and adds chapter notes. License:{' '}
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
+          CC BY 4.0
+        </a>
+        .
       </p>
       <h3>Help improve it</h3>
       <p>
@@ -31,7 +50,7 @@ export function About() {
       </p>
       <h3>Legal</h3>
       <p class="fineprint">
-        VCT is a non-commercial fan project by MooseQuest. It is not affiliated with, endorsed by or sponsored by Rockstar Games or Take-Two Interactive. Grand Theft Auto, GTA, Vice City and related names are trademarks of Take-Two Interactive Software, Inc. Maps in VCT are simplified drawings made for this project; no game files or game artwork are distributed. Source code is MIT licensed; transit data is CC BY 4.0.
+        VCT is a non-commercial fan project by MooseQuest. It is not affiliated with, endorsed by or sponsored by Rockstar Games or Take-Two Interactive. Grand Theft Auto, GTA, Vice City and related names are trademarks of Take-Two Interactive Software, Inc. Maps in VCT are simplified drawings made for this project; no game files or game artwork are distributed. Source code is MIT licensed; transit and place data is CC BY 4.0.
       </p>
       <p class="fineprint">Version {APP_VERSION}</p>
     </div>
@@ -44,7 +63,7 @@ export function Privacy() {
       <PanelHeader title="Privacy" />
       <p>VCT has no accounts, no ads and sets no cookies. Here is everything it does with data.</p>
       <h3>On your device</h3>
-      <p>Your map style, travel-mode choices, in-game clock and the ETA reports you save are stored in your browser's local storage. Clear your site data to remove them.</p>
+      <p>Your map style, travel-mode choices, in-game clock, story chapter and edition, holiday theme setting, and the ETA reports you save are stored in your browser's local storage. Clear your site data to remove them.</p>
       <h3>Anonymous usage statistics (PostHog)</h3>
       <p>
         On vicecity.moosequest.app we count page views and feature use (for example: a trip was planned between two neighborhoods, a PDF was downloaded, an ETA was reported) with PostHog, hosted in the United States. Events use a random identifier kept in local storage, not your name or email. We do not record sessions or keystrokes. Statistics are off if your browser sends Do Not Track or Global Privacy Control, and you can switch them off in <Link view="settings">Settings</Link>.

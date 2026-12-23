@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Interactive map. Leaflet with a flat (non-geographic) CRS: one unit is one
-// "poster unit" (about 14.5 m). LatLng = [-y, x].
+// "poster unit" (about 7 m). LatLng = [-y, x].
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'preact/hooks';
@@ -12,6 +12,10 @@ import { ui, type UiState } from '../lib/ui-state';
 import type { Itinerary, Line, Pt } from '../lib/types';
 import { gameDuration } from '../lib/format';
 import { MODE_PATHS } from '../ui/common';
+import { isPoi, poiBadges, poiCategory } from '../lib/poi';
+import type { Place } from '../lib/types';
+import type { Holiday } from '../lib/holiday';
+import { HOLIDAY_PATTERN_ID, holidayDefs } from './holiday';
 
 const ll = (p: Pt): L.LatLngExpression => [-p[1], p[0]];
 const toPt = (l: L.LatLng): Pt => [l.lng, -l.lat];
@@ -82,12 +86,17 @@ class MapController {
   /** option bubbles with their candidate spots, best first; the previewed option first */
   bubbles: { marker: L.Marker; spots: Pt[]; on: boolean }[] = [];
   placeLayer = L.layerGroup();
+  /** in-game places (shops, garages, jobs); open ones claim their spot first */
+  poiLayer = L.layerGroup();
+  pois: { marker: L.Marker; place: Place; closed: boolean }[] = [];
   labelLayer = L.layerGroup();
   itinLayer = L.layerGroup();
   pinLayer = L.layerGroup();
   focusLayer = L.layerGroup();
   unsub: () => void;
   last: Partial<UiState> = {};
+  /** the water polygons, which take the holiday pattern */
+  water: L.Polygon[] = [];
   /** set once the rider pans, zooms or taps the map */
   userMoved = false;
   lastFit: 'initial' | 'selection' = 'initial';
@@ -121,7 +130,7 @@ class MapController {
     };
     map.zoomIn = (d = map.options.zoomDelta ?? 1) => zoomBy(d);
     map.zoomOut = (d = map.options.zoomDelta ?? 1) => zoomBy(-d);
-    for (const [name, z] of [['water', 210], ['roads', 300], ['lines', 410], ['labels', 450], ['stops', 620], ['places', 630], ['itin', 650], ['triplabels', 680], ['pins', 700]] as const) {
+    for (const [name, z] of [['water', 210], ['roads', 300], ['lines', 410], ['labels', 450], ['pois', 615], ['stops', 620], ['places', 630], ['itin', 650], ['triplabels', 680], ['pins', 700]] as const) {
       map.createPane(name).style.zIndex = String(z);
     }
     map.getPane('labels')!.style.pointerEvents = 'none';
@@ -129,8 +138,9 @@ class MapController {
     this.drawLines();
     this.drawStops();
     this.drawPlaces();
+    this.drawPois();
     this.drawLabels();
-    [this.stopLayer, this.stationLayer, this.placeLayer, this.labelLayer, this.itinLayer, this.pinLayer, this.focusLayer].forEach((g) => g.addTo(map));
+    [this.stopLayer, this.stationLayer, this.poiLayer, this.placeLayer, this.labelLayer, this.itinLayer, this.pinLayer, this.focusLayer].forEach((g) => g.addTo(map));
     this.fitInitial();
 
     map.on('zoomend', () => this.onZoom());
@@ -279,7 +289,7 @@ class MapController {
   drawBase() {
     // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
     for (const w of net.basemap.water) {
-      L.polygon([w.outer.map(ll), ...w.holes.map((h) => h.map(ll))], { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map);
+      this.water.push(L.polygon([w.outer.map(ll), ...w.holes.map((h) => h.map(ll))], { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map));
     }
     for (const a of net.basemap.areas) {
       L.polygon(a.outer.map(ll), { pane: 'water', className: `m-area m-area-${a.kind}`, stroke: false, interactive: false }).addTo(this.map);
@@ -353,6 +363,7 @@ class MapController {
 
   drawPlaces() {
     for (const p of net.places) {
+      if (isPoi(p)) continue;
       // the category ends up in a class name, so only known categories get through
       const cat = Object.hasOwn(CATEGORY_GLYPH, p.category) ? p.category : 'landmark';
       const glyph = CATEGORY_GLYPH[cat];
@@ -365,6 +376,40 @@ class MapController {
       const m = L.marker(ll(p.at), { icon, pane: 'places', title: p.name, alt: p.name, keyboard: true });
       m.on('click', () => navigate('place', p.id));
       this.placeLayer.addLayer(m);
+    }
+  }
+
+  drawPois() {
+    for (const p of net.places) {
+      const c = poiCategory(p);
+      if (!c || !isPoi(p)) continue;
+      // group and glyph come from our own table, never from the data
+      const icon = L.divIcon({
+        className: 'm-poi-wrap',
+        html: `<span class="m-poi m-grp-${c.group}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${c.glyph}"/></svg></span>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      const m = L.marker(ll(p.at), { icon, pane: 'pois', title: `${p.name} (${c.label})`, alt: p.name, keyboard: true });
+      m.bindTooltip(() => this.poiTip(p, c.label), { direction: 'top', offset: [0, -8], className: 'm-tip' });
+      m.on('click', () => navigate('place', p.id));
+      this.poiLayer.addLayer(m);
+      this.pois.push({ marker: m, place: p, closed: false });
+    }
+  }
+
+  poiTip(p: Place, label: string): string {
+    const s = ui.get();
+    const notes = poiBadges(p, s.chapter, s.edition).map((b) => b.text);
+    return `<b>${escapeHtml(p.name)}</b><br>${escapeHtml([label, ...notes].join(' - '))}`;
+  }
+
+  /** Fade the in-game places this rider cannot use yet. */
+  applyPoiState() {
+    const s = ui.get();
+    for (const it of this.pois) {
+      it.closed = poiBadges(it.place, s.chapter, s.edition).some((b) => b.dim);
+      it.marker.getElement()?.classList.toggle('is-closed', it.closed);
     }
   }
 
@@ -446,6 +491,25 @@ class MapController {
         span.style.setProperty('--dy', `${spot[1]}px`);
         placed.push({ l: base.l + spot[0], t: base.t + spot[1], r: base.r + spot[0], b: base.b + spot[1] });
       });
+      // in-game places keep off everything above and off each other: the one
+      // in focus first, then the ones open to this rider
+      const host = this.map.getContainer();
+      if (!host.classList.contains('m-show-pois')) return;
+      const box = (ll0: L.LatLng, half: number) => {
+        const p = this.map.latLngToLayerPoint(ll0);
+        return { l: p.x - half, t: p.y - half, r: p.x + half, b: p.y + half };
+      };
+      if (host.classList.contains('m-show-places')) this.placeLayer.eachLayer((l) => { placed.push(box((l as L.Marker).getLatLng(), 11)); });
+      const focus = ui.get().focusPlace;
+      const pois = [...this.pois].sort((a, b) => Number(b.place.id === focus) - Number(a.place.id === focus) || Number(a.closed) - Number(b.closed));
+      for (const it of pois) {
+        const el = it.marker.getElement();
+        if (!el) continue;
+        const b = box(it.marker.getLatLng(), 8);
+        const hide = it.place.id !== focus && placed.some((o) => overlap(b, o) > 0);
+        el.classList.toggle('m-declutter', hide);
+        if (!hide) placed.push(b);
+      }
     });
   }
 
@@ -476,6 +540,7 @@ class MapController {
       if (el) el.style.display = showStops ? '' : 'none';
     });
     host.classList.toggle('m-show-places', z >= 1);
+    host.classList.toggle('m-show-pois', z >= 1.25 && ui.get().showPois);
     host.classList.toggle('m-show-place-names', z >= 2);
     host.style.setProperty('--station-scale', String(Math.max(0.6, Math.min(1, 0.85 + z * 0.15))));
     this.declutter();
@@ -524,6 +589,7 @@ class MapController {
       host.dataset.style = s.mapStyle;
       this.declutter(); // the poster style uses heavier label type
     }
+    if (force || prev.holiday !== s.holiday) this.applyHoliday(s.holiday);
     host.classList.toggle('m-picking', !!s.pick);
 
     const itin = s.selected != null ? s.results[s.selected] : null;
@@ -551,9 +617,31 @@ class MapController {
       this.drawPins();
       this.declutter();
     }
-    if (prev.focusStop !== s.focusStop || prev.focusPlace !== s.focusPlace || force) this.drawFocus();
+    if (force || prev.chapter !== s.chapter || prev.edition !== s.edition) {
+      this.applyPoiState();
+      this.declutter();
+    }
+    if (!force && prev.showPois !== s.showPois) this.onZoom();
+    if (prev.focusStop !== s.focusStop || prev.focusPlace !== s.focusPlace || force) {
+      this.drawFocus();
+      if (!force) this.declutter();
+    }
     if (prev.fitToken !== s.fitToken && !force) this.fit();
     this.last = { ...s };
+  }
+
+  /** Fill the water with the holiday's pattern, or plain water again. */
+  applyHoliday(h: Holiday | null) {
+    const svg = this.map.getPane('water')?.querySelector('svg');
+    if (!svg) return;
+    svg.querySelector('defs.m-holiday-defs')?.remove();
+    if (h) svg.insertBefore(holidayDefs(h), svg.firstChild);
+    for (const w of this.water) {
+      const el = w.getElement() as SVGElement | undefined;
+      // CSSOM, not a style attribute: the CSP allows this
+      if (h) el?.style.setProperty('fill', `url(#${HOLIDAY_PATTERN_ID})`);
+      else el?.style.removeProperty('fill');
+    }
   }
 
   drawPins() {
