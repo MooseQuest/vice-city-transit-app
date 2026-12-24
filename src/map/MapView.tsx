@@ -16,6 +16,7 @@ import { isPoi, poiBadges, poiCategory } from '../lib/poi';
 import type { Place } from '../lib/types';
 import type { Holiday } from '../lib/holiday';
 import { HOLIDAY_PATTERN_ID, holidayDefs } from './holiday';
+import { TERRAIN_PATTERN_ID, terrainDefs } from './terrain';
 
 const ll = (p: Pt): L.LatLngExpression => [-p[1], p[0]];
 const toPt = (l: L.LatLng): Pt => [l.lng, -l.lat];
@@ -97,6 +98,10 @@ class MapController {
   last: Partial<UiState> = {};
   /** the water polygons, which take the holiday pattern */
   water: L.Polygon[] = [];
+  /** the ground under the game style's texture */
+  land: L.Polygon | null = null;
+  /** lighter bands along the inside of the coast */
+  shallows: L.Polygon[] = [];
   /** set once the rider pans, zooms or taps the map */
   userMoved = false;
   lastFit: 'initial' | 'selection' = 'initial';
@@ -288,9 +293,24 @@ class MapController {
   // ------------------------------------------------------------------ base
   drawBase() {
     // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
-    for (const w of net.basemap.water) {
-      this.water.push(L.polygon([w.outer.map(ll), ...w.holes.map((h) => h.map(ll))], { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map));
+    const rings = net.basemap.water.map((w) => [w.outer.map(ll), ...w.holes.map((h) => h.map(ll))]);
+    // Terrain grain under everything; only the game style shows it.
+    const [[x0, y0], [x1, y1]] = net.bounds;
+    const m = 600;
+    this.land = L.polygon([ll([x0 - m, y0 - m]), ll([x1 + m, y0 - m]), ll([x1 + m, y1 + m]), ll([x0 - m, y1 + m])], { pane: 'water', className: 'm-land', stroke: false, interactive: false }).addTo(this.map);
+    // The shore: a wide stroke on each water shape, half of it covered by the water drawn next, leaves a beach band on land.
+    for (const r of rings) L.polygon(r, { pane: 'water', className: 'm-shore', fill: false, interactive: false }).addTo(this.map);
+    // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
+    for (const r of rings) this.water.push(L.polygon(r, { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map));
+    // Shallows: lighter bands along the inside of the coast (clipped to the water), then a fine shoreline.
+    for (const cls of ['m-shallow m-shallow-0', 'm-shallow m-shallow-1', 'm-shallow m-shallow-2', 'm-coastline']) {
+      for (const r of rings) {
+        const band = L.polygon(r, { pane: 'water', className: cls, fill: false, interactive: false }).addTo(this.map);
+        if (cls !== 'm-coastline') this.shallows.push(band);
+      }
     }
+    // Leaflet adds layers once the map has a view: set up the patterns and clips after that
+    this.map.whenReady(() => this.addBaseDefs());
     for (const a of net.basemap.areas) {
       L.polygon(a.outer.map(ll), { pane: 'water', className: `m-area m-area-${a.kind}`, stroke: false, interactive: false }).addTo(this.map);
     }
@@ -628,6 +648,36 @@ class MapController {
     }
     if (prev.fitToken !== s.fitToken && !force) this.fit();
     this.last = { ...s };
+  }
+
+  /**
+   * Patterns and clips for the base map. The shallow bands are clipped to the
+   * water: the clip path <use>s the water paths themselves, so it follows them
+   * as Leaflet redraws them on zoom and pan.
+   */
+  addBaseDefs() {
+    const svg = this.map.getPane('water')?.querySelector('svg');
+    if (!svg) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const defs = document.createElementNS(NS, 'defs');
+    defs.setAttribute('class', 'm-shore-defs');
+    // the game style's ground texture; CSSOM, not a style attribute, for the CSP
+    for (const el of terrainDefs()) defs.appendChild(el);
+    (this.land?.getElement() as SVGElement | undefined)?.style.setProperty('fill', `url(#${TERRAIN_PATTERN_ID})`);
+    const clip = document.createElementNS(NS, 'clipPath');
+    clip.setAttribute('id', 'm-water-clip');
+    this.water.forEach((w, i) => {
+      const el = w.getElement();
+      if (!el) return;
+      el.id = `m-water-${i}`;
+      const use = document.createElementNS(NS, 'use');
+      use.setAttribute('href', `#m-water-${i}`);
+      clip.appendChild(use);
+    });
+    defs.appendChild(clip);
+    svg.insertBefore(defs, svg.firstChild);
+    // a presentation attribute, so the reference resolves in this document whatever the browser
+    for (const b of this.shallows) b.getElement()?.setAttribute('clip-path', 'url(#m-water-clip)');
   }
 
   /** Fill the water with the holiday's pattern, or plain water again. */

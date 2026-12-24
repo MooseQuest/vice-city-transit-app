@@ -287,6 +287,44 @@ await check('the what\'s-new card shows during its five days and stays closed', 
   // WebKit notes on each new page load that the page is not cross-origin isolated
 }, /not cross-origin isolated/i);
 
+await check('coast detail in every style, and the game map style', desktop, async (p) => {
+  const base_ = () =>
+    p.evaluate(() => {
+      const n = (sel) => document.querySelectorAll(sel).length;
+      const land = document.querySelector('path.m-land');
+      const label = document.querySelector('.m-label span');
+      return {
+        style: document.querySelector('.map')?.getAttribute('data-style'),
+        water: n('path.m-water'),
+        shore: n('path.m-shore'),
+        shallows: n('path.m-shallow'),
+        clipped: n('path.m-shallow[clip-path="url(#m-water-clip)"]'),
+        clipUses: n('clipPath#m-water-clip use'),
+        coastline: n('path.m-coastline'),
+        landShown: land ? getComputedStyle(land).display !== 'none' : false,
+        landFill: land ? getComputedStyle(land).fill : '',
+        terrain: n('pattern#m-terrain circle'),
+        caps: label ? getComputedStyle(label).textTransform : '',
+      };
+    });
+  await p.goto(base + '/#/settings');
+  await p.waitForSelector('path.m-water');
+  let b = await base_();
+  if (!b.water || b.shore !== b.water || b.coastline !== b.water || b.shallows !== b.water * 3 || b.clipped !== b.shallows || b.clipUses !== b.water) throw new Error(`coast layers missing: ${JSON.stringify(b)}`);
+  if (b.landShown) throw new Error('the game texture shows outside the game style');
+  await p.click('.style-grid [role=radio]:has-text("Game map")');
+  await p.waitForSelector('.map[data-style="game"]');
+  await p.waitForSelector('text=It is not taken from the game.');
+  b = await base_();
+  if (!b.landShown || !b.landFill.includes('m-terrain') || b.terrain < 50 || b.caps !== 'uppercase') throw new Error(`game style not drawn: ${JSON.stringify(b)}`);
+  // the map's style button steps through all four and back
+  for (const want of ['maps', 'poster', 'dark', 'game']) {
+    await p.click('.map-tool');
+    const got = await p.getAttribute('.map', 'data-style');
+    if (got !== want) throw new Error(`style button went to ${got}, expected ${want}`);
+  }
+});
+
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
   await p.fill('#from', 'little cuba');

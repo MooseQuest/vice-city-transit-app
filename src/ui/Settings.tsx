@@ -6,7 +6,7 @@ import { clockTime } from '../lib/format';
 import type { Route } from '../lib/route';
 import { useStore } from '../lib/store';
 import { HOLIDAYS } from '../lib/holiday';
-import { refreshHoliday, ui, type MapStyle } from '../lib/ui-state';
+import { MAP_STYLES, refreshHoliday, ui } from '../lib/ui-state';
 import { Link, PanelHeader } from './common';
 import { TimePicker } from './TimePicker';
 import { StoryControls } from './Story';
@@ -88,13 +88,15 @@ export function Settings({ route }: { route: Route }) {
       </section>
       <section>
         <h3 class="group-title">Map style</h3>
-        <div class="seg" role="radiogroup" aria-label="Map style">
-          {([['maps', 'Standard'], ['poster', 'In-game poster'], ['dark', 'Night']] as [MapStyle, string][]).map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={style === k} class={`seg-btn${style === k ? ' is-on' : ''}`} onClick={() => { ui.set({ mapStyle: k }); track('map_style_changed', { style: k }); }}>
-              {label}
+        <div class="style-grid" role="radiogroup" aria-label="Map style">
+          {MAP_STYLES.map(({ id, label }) => (
+            <button key={id} type="button" role="radio" aria-checked={style === id} class={`style-opt${style === id ? ' is-on' : ''}`} onClick={() => { ui.set({ mapStyle: id }); track('map_style_changed', { style: id }); }}>
+              <span class={`style-swatch sw-${id}`} aria-hidden="true" />
+              <span>{label}</span>
             </button>
           ))}
         </div>
+        {style === 'game' && <p class="fineprint">Game map is our own take on a video game pause map: textured ground, sandy coasts, deep water and bold district names. It is not taken from the game.</p>}
         <label class="toggle" ref={holidayRef}>
           <input
             type="checkbox"

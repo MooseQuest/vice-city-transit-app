@@ -52,7 +52,7 @@ channels, devices, browsers and countries, plus Core Web Vitals per page.
 | `observations_shared` / `observations_exported` | Report sharing | `via`, `count` |
 | `stop_name_suggested` | Name correction | `stop_id`, `via` |
 | `clock_set` | Game clock set | `seconds_per_minute`, `had_trip` (a trip was planned at the time), `first_time` |
-| `map_style_changed` | Style switch | `style` |
+| `map_style_changed` | Style switch | `style` (`maps`, `poster`, `dark` or `game`), `from` (`map` for the map's style button) |
 | `sheet_resized` | Phone sheet dragged to a new size | `to` (peek, half or full), `via` |
 | `share_clicked` / `support_clicked` | Share and support links | |
 

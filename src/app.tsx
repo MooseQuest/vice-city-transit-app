@@ -8,7 +8,7 @@ import { lineById, placeById, stopById } from './lib/net';
 import { POI_CATEGORIES } from './lib/poi';
 import { useRoute, type Route } from './lib/route';
 import { useStore } from './lib/store';
-import { refreshHoliday, ui, type SheetSize } from './lib/ui-state';
+import { MAP_STYLES, refreshHoliday, ui, type SheetSize } from './lib/ui-state';
 import { MapView } from './map/MapView';
 import { About, Privacy } from './ui/About';
 import { Icon, Link } from './ui/common';
@@ -264,10 +264,11 @@ function MapLegend() {
       <button
         type="button"
         class="icon-btn map-tool"
-        aria-label={`Map style: ${style}. Change`}
+        aria-label={`Map style: ${MAP_STYLES.find((m) => m.id === style)?.label ?? style}. Change`}
         title="Map style"
         onClick={() => {
-          const next = style === 'maps' ? 'poster' : style === 'poster' ? 'dark' : 'maps';
+          const i = MAP_STYLES.findIndex((m) => m.id === style);
+          const next = MAP_STYLES[(i + 1) % MAP_STYLES.length].id;
           ui.set({ mapStyle: next });
           track('map_style_changed', { style: next, from: 'map' });
         }}

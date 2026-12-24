@@ -22,7 +22,9 @@ app, as a reference guide: it cannot see your game or your position.
   the planner uses it.
 - **Lines and stops**: strip maps for every line in both directions,
   transfers, departures and nearby places.
-- **Map styles**: standard (Google Maps-like), in-game poster, and night.
+- **Map styles**: standard (Google Maps-like), in-game poster, night, and
+  game map (our own take on a video game pause map: textured ground, sandy
+  coasts, deep water). Every style draws shallows along the coast.
   On holidays the water and the top bar dress up (snowflakes in December,
   hearts on Valentine's Day, bats at Halloween and so on); add
   `?holiday=halloween` to the address to preview a theme, or `?holiday=none`
