@@ -6,7 +6,14 @@ import { activeHoliday, holidayPreview, type Holiday } from './holiday';
 import { isChapter, type Chapter, type Edition } from './poi';
 import type { Endpoint, Itinerary, Mode } from './types';
 
-export type MapStyle = 'maps' | 'poster' | 'dark';
+export type MapStyle = 'maps' | 'poster' | 'dark' | 'game';
+/** in the order the map's style button steps through them */
+export const MAP_STYLES: { id: MapStyle; label: string }[] = [
+  { id: 'maps', label: 'Standard' },
+  { id: 'poster', label: 'In-game poster' },
+  { id: 'dark', label: 'Night' },
+  { id: 'game', label: 'Game map' },
+];
 export type SheetSize = 'peek' | 'half' | 'full';
 export type PickTarget = 'from' | 'to' | null;
 
@@ -61,7 +68,10 @@ export const ui = createStore<UiState>({
   focusStop: null,
   focusPlace: null,
   pick: null,
-  mapStyle: load<MapStyle>('mapStyle', prefersDark ? 'dark' : 'maps'),
+  mapStyle: (() => {
+    const v = load<unknown>('mapStyle', null);
+    return MAP_STYLES.some((m) => m.id === v) ? (v as MapStyle) : prefersDark ? 'dark' : 'maps';
+  })(),
   modes: load('modes', { bus: true, metro: true, mover: true, ferry: true, rail: true, regional: true }),
   clock: getClock(),
   etaOverrides: [],

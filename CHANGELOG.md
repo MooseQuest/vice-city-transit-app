@@ -3,6 +3,23 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-24
+
+### Added
+- A what's-new card on the home screen for in-game places and holiday
+  themes, shown December 23 to 27, 2026 by the device's date. It waits
+  until the story question is answered or skipped, links to the places
+  list and the holiday setting, and stays closed once closed or used.
+- "Game map" style: our own take on a video game pause map, with
+  mottled ground, sandy coasts, deep water with lighter shallows and bold
+  uppercase district names. Nothing in it is taken from the game.
+- Coast detail in every style: a sandy shore on land, shallows that
+  lighten toward the coast, and a fine shoreline. The in-game poster
+  style keeps its flat look, without the sand.
+
+### Changed
+- Settings shows the map styles as small previews.
+
 ## [1.1.0] - 2026-12-15
 
 ### Added

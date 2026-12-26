@@ -43,13 +43,16 @@ channels, devices, browsers and countries, plus Core Web Vitals per page.
 | `edition_set` | Game edition picked | `edition` (`standard` or `ultimate`), `via` |
 | `pois_toggled` | In-game places shown or hidden on the map | `on`, `via` |
 | `holidays_toggled` | Holiday themes turned on or off in Settings | `on` |
+| `announcement_seen` | What's-new card first shown on this device | `id` |
+| `announcement_clicked` | A link on the what's-new card followed (closes it) | `id`, `target` (`places` or `holidays`) |
+| `announcement_dismissed` | What's-new card closed | `id` |
 | `pdf_downloaded` | PDF link | `line_id`, `from` |
 | `eta_observation` | ETA report saved | `stop_id`, `stop_name`, `line_id`, `observed_min`, `eta_min`, `wait_min`, `arrived_min`, `platform` |
 | `eta_override_used` | Rider entered a stop ETA in a trip | `stop_id`, `line_id` |
 | `observations_shared` / `observations_exported` | Report sharing | `via`, `count` |
 | `stop_name_suggested` | Name correction | `stop_id`, `via` |
 | `clock_set` | Game clock set | `seconds_per_minute`, `had_trip` (a trip was planned at the time), `first_time` |
-| `map_style_changed` | Style switch | `style` |
+| `map_style_changed` | Style switch | `style` (`maps`, `poster`, `dark` or `game`), `from` (`map` for the map's style button) |
 | `sheet_resized` | Phone sheet dragged to a new size | `to` (peek, half or full), `via` |
 | `share_clicked` / `support_clicked` | Share and support links | |
 

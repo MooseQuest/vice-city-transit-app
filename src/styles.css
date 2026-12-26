@@ -413,6 +413,67 @@ select {
   font-size: 13px;
   color: var(--text-2);
 }
+/* map style picker: a small preview of each style */
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.style-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 8px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.style-opt.is-on {
+  border-color: var(--focus);
+  color: var(--text);
+}
+.style-swatch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.sw-maps {
+  background:
+    linear-gradient(90deg, transparent 46%, #ffffff 46% 54%, transparent 54%),
+    linear-gradient(135deg, #f2efe9 50%, #efe3c4 50% 56%, #a9d3ec 56%);
+}
+.sw-poster {
+  background:
+    linear-gradient(90deg, transparent 46%, #f6f1ec 46% 54%, transparent 54%),
+    linear-gradient(135deg, #e8e0d9 54%, #b9aca4 54%);
+}
+.sw-dark {
+  background:
+    linear-gradient(90deg, transparent 46%, #303844 46% 54%, transparent 54%),
+    linear-gradient(135deg, #1f252d 54%, #0f2b40 54%);
+}
+.sw-game {
+  background:
+    linear-gradient(90deg, transparent 46%, #b3b8ba 46% 52%, transparent 52%),
+    radial-gradient(circle at 25% 30%, #5b6b52 0 18%, transparent 19%),
+    linear-gradient(135deg, #46524b 50%, #cdb98a 50% 56%, #3f86a6 56% 64%, #1d4665 64%);
+}
+@media (max-width: 380px) {
+  .style-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .seg-btn.is-on {
   background: var(--bg);
   color: var(--text);
@@ -1205,6 +1266,9 @@ select {
   --line-casing: #ffffff;
   --stop-fill: #ffffff;
   --stop-stroke: #4a5563;
+  --shore: #efe3c4;
+  --shallow: #ffffff;
+  --coast: #86b6d4;
   --dim: 0.18;
   background: var(--land);
   font-family: var(--font);
@@ -1223,6 +1287,11 @@ select {
   --line-casing: #e8e0d9;
   --stop-fill: #e8e0d9;
   --stop-stroke: #3b3532;
+  /* the printed poster has no beaches: keep its flat look */
+  --shore: transparent;
+  --shallow-o1: 0.12;
+  --shallow-o2: 0.18;
+  --coast: #a1938a;
 }
 .map[data-style='dark'] {
   --land: #1f252d;
@@ -1238,6 +1307,77 @@ select {
   --line-casing: #1f252d;
   --stop-fill: #e6edf3;
   --stop-stroke: #1f252d;
+  --shore: #2b3138;
+  --shallow: #4a8db8;
+  --shallow-o1: 0.12;
+  --shallow-o2: 0.18;
+  --coast: #2a5a7a;
+}
+/* Game map: our own take on a video game pause map, not taken from any game */
+.map[data-style='game'] {
+  --land: #46524b;
+  --land-2: #5b6b52;
+  --land-3: #36403b;
+  --water: #1d4665;
+  --road: #b3b8ba;
+  --road-casing: #353e39;
+  --highway: #dcb65e;
+  --highway-casing: #514529;
+  --airport: #5a615d;
+  --label: #ffffff;
+  --label-halo: #0d1216;
+  --island-label: #e3ecf2;
+  --line-casing: #1b221e;
+  --stop-fill: #ffffff;
+  --stop-stroke: #1b221e;
+  --shore: #cdb98a;
+  --shallow: #6cc8e2;
+  --shallow-o1: 0.2;
+  --shallow-o2: 0.3;
+  --coast: #2e7193;
+}
+.map[data-style='game'] .m-land {
+  display: inline;
+}
+.tp-bg {
+  fill: var(--land);
+}
+.tp-a {
+  stop-color: var(--land-2);
+}
+.tp-b {
+  stop-color: var(--land-3);
+}
+.tp-stop-in {
+  stop-opacity: 0.55;
+}
+.tp-stop-mid {
+  stop-opacity: 0.3;
+}
+.tp-stop-out {
+  stop-opacity: 0;
+}
+.tp-grain-a {
+  fill: #000;
+  opacity: 0.12;
+}
+.tp-grain-b {
+  fill: #fff;
+  opacity: 0.07;
+}
+.map[data-style='game'] .m-label span {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 800;
+  font-size: calc(9.5px + var(--z, 0) * 1.4px);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.85),
+    0 0 4px rgba(0, 0, 0, 0.6);
+}
+.map[data-style='game'] .m-label-island span {
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.18em;
 }
 .leaflet-container {
   background: var(--land);
@@ -1250,6 +1390,40 @@ select {
 .m-water {
   fill: var(--water);
   fill-opacity: 1;
+}
+/* coast: a sandy band on land, lighter shallows inside the water, a fine shoreline */
+.m-land {
+  display: none;
+  fill-opacity: 1;
+}
+.m-shore {
+  fill: none;
+  stroke: var(--shore);
+  stroke-width: clamp(2px, calc(5px + var(--z, 0) * 3px), 18px);
+  stroke-linejoin: round;
+}
+.m-shallow {
+  fill: none;
+  stroke: var(--shallow);
+  stroke-linejoin: round;
+}
+.m-shallow-0 {
+  stroke-opacity: var(--shallow-o0, 0.1);
+  stroke-width: clamp(5px, calc(22px + var(--z, 0) * 16px), 110px);
+}
+.m-shallow-1 {
+  stroke-opacity: var(--shallow-o1, 0.2);
+  stroke-width: clamp(3px, calc(12px + var(--z, 0) * 9px), 64px);
+}
+.m-shallow-2 {
+  stroke-opacity: var(--shallow-o2, 0.3);
+  stroke-width: clamp(2px, calc(5px + var(--z, 0) * 3.5px), 26px);
+}
+.m-coastline {
+  fill: none;
+  stroke: var(--coast);
+  stroke-width: 1px;
+  stroke-opacity: 0.85;
 }
 .m-area {
   fill: var(--airport);
@@ -1344,11 +1518,14 @@ select {
   fill: none;
   cursor: pointer;
 }
-.map[data-style='dark'] .m-alt-casing {
+.map[data-style='dark'] .m-alt-casing,
+.map[data-style='game'] .m-alt-casing {
   stroke: #0b0f14;
 }
 .map[data-style='dark'] .m-alt,
-.map[data-style='dark'] .m-alt-walk {
+.map[data-style='dark'] .m-alt-walk,
+.map[data-style='game'] .m-alt,
+.map[data-style='game'] .m-alt-walk {
   stroke: #6b7686;
 }
 /* option bubbles and ride chips: each line with its mode symbol */
@@ -1439,7 +1616,8 @@ select {
   width: 13px;
   height: 13px;
 }
-.map[data-style='dark'] .m-itin-casing {
+.map[data-style='dark'] .m-itin-casing,
+.map[data-style='game'] .m-itin-casing {
   stroke: #0b0f14;
 }
 .m-itin-ride {
@@ -1453,7 +1631,8 @@ select {
   stroke-linecap: round;
   fill: none;
 }
-.map[data-style='dark'] .m-itin-walk {
+.map[data-style='dark'] .m-itin-walk,
+.map[data-style='game'] .m-itin-walk {
   stroke: #c3ccd6;
 }
 .m-focus-ring {
@@ -1677,6 +1856,32 @@ select {
 .poi-badges:empty {
   display: none;
 }
+.announce {
+  position: relative;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--brand-2);
+  background: var(--bg-2);
+  border-radius: var(--radius);
+  padding: 10px 44px 2px 14px;
+  margin: 0 0 12px;
+}
+.announce-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.announce-title {
+  margin: 2px 0 4px;
+  font-size: 15px;
+}
+.announce-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
 .story-card {
   border: 1px solid var(--border);
   background: var(--bg-2);
@@ -1844,7 +2049,8 @@ select {
   --h3: #d99a0b;
   --h-o: 0.65;
 }
-.map[data-style='dark'] .hp {
+.map[data-style='dark'] .hp,
+.map[data-style='game'] .hp {
   --h-o: 0.55;
 }
 .map[data-style='dark'] .hp-winter {
@@ -1853,7 +2059,8 @@ select {
 .map[data-style='dark'] .hp-independence {
   --h3: #5b8def;
 }
-.map[data-style='dark'] .hp-halloween {
+.map[data-style='dark'] .hp-halloween,
+.map[data-style='game'] .hp-halloween {
   --h1: #a08cc4;
   --h-o: 0.6;
 }

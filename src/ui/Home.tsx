@@ -3,6 +3,7 @@ import { navigate } from '../lib/route';
 import { ui } from '../lib/ui-state';
 import { Icon, Link } from './common';
 import { SearchBox } from './SearchBox';
+import { AnnouncementCard } from './Announcement';
 import { StoryCard } from './Story';
 
 export function Home() {
@@ -26,6 +27,7 @@ export function Home() {
         />
       </div>
       <StoryCard />
+      <AnnouncementCard />
       <Link class="btn btn-primary btn-block" view="directions">
         <Icon name="route" /> Get directions
       </Link>
