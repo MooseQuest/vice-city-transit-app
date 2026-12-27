@@ -3,7 +3,22 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [1.2.1] - 2026-12-27
+## [1.2.2] - 2026-12-27
+
+### Fixed
+- Multimodal trips: changing between modes at a station may take a walk
+  of up to 750 m (450 m between bus stops), so the Keys Loop at Salton
+  connects to the Amloco train at Vice City Central on foot instead of by
+  an extra bus ride, about 25 game minutes faster.
+- A trip that starts or ends at an off-map town uses whichever service is
+  there: Port Gellhorn's Amloco station and State Loop bus stop are a
+  short walk apart. 1.2.1 made those trips ride the train away first,
+  up to three game hours slower.
+- Walks to and from stops, and between them, go around water on land,
+  streets, bridges and causeways when a straight line would cross it,
+  instead of adding a ride or failing.
+- No more "Walk 0 m" steps on trips that start or end at a stop.
+
 
 ### Fixed
 - Trips no longer string walks together from stop to stop. A trip with
