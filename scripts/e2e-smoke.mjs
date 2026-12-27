@@ -340,7 +340,8 @@ await check('a travel mode that is off is called out and turned back on', deskto
   await p.waitForSelector('.notice-modes', { state: 'detached' });
   await p.goto(base + '/#/directions?from=place:ogm-pay-n-spray-008&to=place:ogm-landmark-007');
   await p.waitForSelector('.itin-card .badge-bus', { timeout: 15000 });
-});
+  // WebKit notes on each new page load that the page is not cross-origin isolated
+}, /not cross-origin isolated/i);
 
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
