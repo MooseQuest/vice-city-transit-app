@@ -3,6 +3,27 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-27
+
+### Fixed
+- Trips no longer string walks together from stop to stop. A trip with
+  a mode switched off (for example buses) could come back as a 4.5 km
+  "walk" hopping between stops; now a walk only takes you to a ride,
+  between two rides, or from the last ride to where you are going.
+- A walk-only trip follows land, streets, bridges and causeways around
+  the water instead of hopping between stops, and is offered only when
+  it is short or not much slower than riding.
+- Walking no longer counts the elevated Train and Metro Mule tracks as
+  walkable over water. Bus causeways and road bridges still are.
+- The in-game poster style is flat again: no shallow-water bands. In
+  the other styles the bands are narrower, so channels stay clear when
+  zoomed in.
+
+### Added
+- A notice on the home screen and in Directions when a travel mode is
+  switched off, since its lines disappear from the map and from trips,
+  with one tap to turn it back on (`modes_reset` in docs/ANALYTICS.md).
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

@@ -36,6 +36,7 @@ channels, devices, browsers and countries, plus Core Web Vitals per page.
 | `directions_planned` | Trip computed | `from_kind`, `to_kind`, `from_name`, `to_name`, `results`, `best_game_min`, `best_lines`, `clock_set` |
 | `itinerary_opened` | Option opened | `index`, `game_min`, `lines`, `transfers`, `clock_set` (game clock already set) |
 | `mode_toggled` | Mode chip | `mode`, `on` |
+| `modes_reset` | "Turn on" pressed on the notice that a travel mode is off | `off` (the modes that were off) |
 | `pick_on_map` | Map pick | `target` |
 | `line_viewed` / `stop_viewed` / `place_viewed` | Detail pages | id fields; `poi_category` for in-game places |
 | `chapter_set` | Story chapter picked | `chapter` (1 to 5 or `finished`), `via` (`welcome` or `settings`) |

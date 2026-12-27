@@ -325,6 +325,23 @@ await check('coast detail in every style, and the game map style', desktop, asyn
   }
 });
 
+await check('a travel mode that is off is called out and turned back on', desktop, async (p) => {
+  // Downtown to Ocean Beach: with buses off this used to come back as a 4.5 km walk
+  await p.goto(base + '/#/directions?from=place:ogm-pay-n-spray-008&to=place:ogm-landmark-007');
+  await p.waitForSelector('.itin-card', { timeout: 15000 });
+  if (await p.$('.notice-modes')) throw new Error('mode notice showed with every mode on');
+  await p.click('.chips .chip:has-text("Bus")');
+  await p.waitForSelector('.notice-modes:has-text("Bus is off")');
+  const walks = await p.$$eval('.itin-card', (cards) => cards.map((c) => c.textContent || ''));
+  if (walks.some((t) => /Walk only/.test(t) && /4\.\d km/.test(t))) throw new Error(`a long walk was offered with buses off: ${walks.join(' | ')}`);
+  await p.goto(base + '/');
+  await p.waitForSelector('.notice-modes:has-text("Bus is off")');
+  await p.click('.notice-modes button:has-text("Turn it on")');
+  await p.waitForSelector('.notice-modes', { state: 'detached' });
+  await p.goto(base + '/#/directions?from=place:ogm-pay-n-spray-008&to=place:ogm-landmark-007');
+  await p.waitForSelector('.itin-card .badge-bus', { timeout: 15000 });
+});
+
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
   await p.fill('#from', 'little cuba');
