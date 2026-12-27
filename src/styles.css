@@ -1287,10 +1287,11 @@ select {
   --line-casing: #e8e0d9;
   --stop-fill: #e8e0d9;
   --stop-stroke: #3b3532;
-  /* the printed poster has no beaches: keep its flat look */
+  /* the printed poster is flat: no beaches, no shallows, just a fine shoreline */
   --shore: transparent;
-  --shallow-o1: 0.12;
-  --shallow-o2: 0.18;
+  --shallow-o0: 0;
+  --shallow-o1: 0;
+  --shallow-o2: 0;
   --coast: #a1938a;
 }
 .map[data-style='dark'] {
@@ -1407,17 +1408,21 @@ select {
   stroke: var(--shallow);
   stroke-linejoin: round;
 }
+/* Bands are capped so narrow channels keep their water color when zoomed in */
 .m-shallow-0 {
   stroke-opacity: var(--shallow-o0, 0.1);
-  stroke-width: clamp(5px, calc(22px + var(--z, 0) * 16px), 110px);
+  stroke-width: clamp(4px, calc(14px + var(--z, 0) * 6px), 34px);
 }
 .m-shallow-1 {
   stroke-opacity: var(--shallow-o1, 0.2);
-  stroke-width: clamp(3px, calc(12px + var(--z, 0) * 9px), 64px);
+  stroke-width: clamp(3px, calc(8px + var(--z, 0) * 3.5px), 20px);
 }
 .m-shallow-2 {
   stroke-opacity: var(--shallow-o2, 0.3);
-  stroke-width: clamp(2px, calc(5px + var(--z, 0) * 3.5px), 26px);
+  stroke-width: clamp(2px, calc(4px + var(--z, 0) * 1.5px), 9px);
+}
+.map[data-style='poster'] .m-shallow {
+  display: none;
 }
 .m-coastline {
   fill: none;

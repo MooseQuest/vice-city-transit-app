@@ -141,6 +141,7 @@ export function Directions({ route }: { route: Route }) {
           );
         })}
       </div>
+      <ModesOffNotice />
       {!from || !to ? (
         <Hints />
       ) : results.length === 0 ? (
@@ -281,6 +282,7 @@ function ItineraryDetail({ it, index, from, to }: { it: Itinerary; index: number
           <Icon name="share" />
         </button>
       </PanelHeader>
+      <ModesOffNotice />
       <div class="itin-detail-sum">
         <ItinSummary it={it} />
         {it.skipFare > 0 && (
@@ -411,6 +413,33 @@ function RideStep({ leg, start }: { leg: RideLeg; start?: number }) {
 }
 
 /** Warn before a trip to an in-game place this rider cannot use yet. */
+/** Say plainly when a travel mode is switched off: its lines vanish from the map and from trips. */
+export function ModesOffNotice() {
+  const modes = useStore(ui, (s) => s.modes);
+  const off = MODE_CHIPS.filter((c) => c.modes.some((m) => modes[m] === false)).map((c) => c.label);
+  if (!off.length) return null;
+  const names = off.length === 1 ? off[0] : `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}`;
+  return (
+    <p class="notice notice-modes" role="status">
+      <span>
+        {names} {off.length === 1 ? 'is' : 'are'} off, so {off.length === 1 ? 'its lines are' : 'their lines are'} hidden and left out of trips.
+      </span>
+      <button
+        type="button"
+        class="link-btn"
+        onClick={() => {
+          const next = { ...ui.get().modes };
+          for (const k of Object.keys(next) as Mode[]) next[k] = true;
+          ui.set({ modes: next });
+          track('modes_reset', { off: off.join(',') });
+        }}
+      >
+        Turn {off.length === 1 ? 'it' : 'all'} on
+      </button>
+    </p>
+  );
+}
+
 function ClosedNotice({ ep }: { ep: Endpoint | null }) {
   const chapter = useStore(ui, (s) => s.chapter);
   const edition = useStore(ui, (s) => s.edition);

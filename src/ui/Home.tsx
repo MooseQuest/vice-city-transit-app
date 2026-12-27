@@ -4,6 +4,7 @@ import { ui } from '../lib/ui-state';
 import { Icon, Link } from './common';
 import { SearchBox } from './SearchBox';
 import { AnnouncementCard } from './Announcement';
+import { ModesOffNotice } from './Directions';
 import { StoryCard } from './Story';
 
 export function Home() {
@@ -26,6 +27,7 @@ export function Home() {
           onLine={(id) => navigate('line', id)}
         />
       </div>
+      <ModesOffNotice />
       <StoryCard />
       <AnnouncementCard />
       <Link class="btn btn-primary btn-block" view="directions">

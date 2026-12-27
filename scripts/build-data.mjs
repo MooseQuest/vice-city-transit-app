@@ -305,8 +305,10 @@ for (const l of outLines) l.slot = slots.get(l.id) ?? 0;
 
 // ------------------------------------------------------- walkability grid
 // A coarse raster (GRID units per cell) of where a rider can walk: land, or
-// anywhere close to a road, bridge or transit line (causeways). Stored as
-// run-length encoded rows. Used to stop walking legs from crossing water.
+// anywhere close to a road, bridge or bus route (causeways). Train, Metro Mule
+// and regional tracks run on elevated guideways and ferries on water, so they
+// do not count. Stored as run-length encoded rows. Used to keep walking legs
+// off the water.
 const GRID = 3;
 const gw = Math.ceil(840 / GRID), gh = Math.ceil(1020 / GRID);
 function inRing(pt, ring) {
@@ -325,7 +327,7 @@ for (let gy = 0; gy < gh; gy++) {
   }
 }
 const corridors = [
-  ...outLines.filter((l) => l.mode !== 'ferry' && l.mode !== 'regional' && l.mode !== 'rail').map((l) => l.path),
+  ...outLines.filter((l) => l.mode === 'bus').map((l) => l.path),
   ...extra.roads.map((r) => r.path),
 ];
 for (const path of corridors) {
