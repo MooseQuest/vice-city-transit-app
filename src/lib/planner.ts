@@ -12,6 +12,8 @@ export const REAL_SECONDS_PER_GAME_MINUTE = 6;
 /** On-foot speed used for walking legs, real meters per second (a brisk jog in game). */
 export const WALK_MPS = 2.0;
 export const TRANSFER_WALK_M = 450;
+/** Changing between modes at a station (train to bus, regional to Amloco) may take a longer walk. */
+export const STATION_TRANSFER_M = 750;
 export const DEFAULT_MAX_WALK_M = 1500;
 /** Streets are not straight lines: walking distance = straight distance x this. */
 export const WALK_DETOUR = 1.2;
@@ -42,6 +44,13 @@ interface Pattern {
   loop: boolean;
 }
 
+/** A walk to or from a stop: meters, and the way around water when it is not a straight line. */
+interface Walk {
+  id: string;
+  m: number;
+  route?: () => Pt[];
+}
+
 interface Profile {
   label: string;
   walkWeight: number;
@@ -69,7 +78,7 @@ export class Planner {
   private stopIndex = new Map<string, number>();
   private nodeCount = 0;
   private baseEdges: Edge[][] = [];
-  private walkNeighbors = new Map<string, { id: string; m: number }[]>();
+  private walkNeighbors = new Map<string, Walk[]>();
   private districtNames = new Map<string, string>();
   private walkCells: Uint8Array;
   /**
@@ -133,36 +142,37 @@ export class Planner {
     return this.m(dist(a, b)) * WALK_DETOUR;
   }
 
-  /**
-   * The shortest walk over walkable ground (land, streets, bridges, causeways)
-   * from a to b, no longer than maxM: a straight line when that stays dry,
-   * otherwise A* over the walk grid, then straightened where the ground allows.
-   */
-  walkRoute(a: Pt, b: Pt, maxM: number): { path: Pt[]; meters: number } | null {
-    const straight = this.walkMeters(a, b);
-    if (straight != null) return straight <= maxM ? { path: [a, b], meters: straight } : null;
+  /** The walkable grid cell nearest a point, within a few cells (shorelines and piers), or -1. */
+  private dryCellNear(p: Pt): number {
     const g = this.net.walkGrid;
     const W = g.w, H = g.h, c = g.cell;
-    const cellOf = (p: Pt) => Math.min(W - 1, Math.max(0, Math.floor(p[0] / c))) + Math.min(H - 1, Math.max(0, Math.floor(p[1] / c))) * W;
-    /** the walkable cell nearest a point, within a few cells (shorelines and piers) */
-    const dryNear = (p: Pt): number => {
-      const k = cellOf(p);
-      if (this.walkCells[k]) return k;
-      const x0 = k % W, y0 = Math.floor(k / W);
-      let best = -1, bd = Infinity;
-      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
-        const x = x0 + dx, y = y0 + dy;
-        if (x < 0 || y < 0 || x >= W || y >= H || !this.walkCells[y * W + x]) continue;
-        if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = y * W + x; }
-      }
-      return best;
-    };
-    const s = dryNear(a), t = dryNear(b);
-    if (s < 0 || t < 0) return null;
+    const x0 = Math.min(W - 1, Math.max(0, Math.floor(p[0] / c))), y0 = Math.min(H - 1, Math.max(0, Math.floor(p[1] / c)));
+    if (this.walkCells[y0 * W + x0]) return y0 * W + x0;
+    let best = -1, bd = Infinity;
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const x = x0 + dx, y = y0 + dy;
+      if (x < 0 || y < 0 || x >= W || y >= H || !this.walkCells[y * W + x]) continue;
+      if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = y * W + x; }
+    }
+    return best;
+  }
+
+  /**
+   * Shortest walks over the grid from one point, out to maxM: A* toward a
+   * single target when one is given, otherwise a flood to everywhere in reach.
+   */
+  private gridSearch(a: Pt, maxM: number, target?: Pt): { gs: Float64Array; from: Int32Array } | null {
+    const g = this.net.walkGrid;
+    const W = g.w, H = g.h;
+    const s = this.dryCellNear(a);
+    if (s < 0) return null;
+    const t = target ? this.dryCellNear(target) : -1;
+    if (target && t < 0) return null;
     // budget in cells of walking, so a hopeless search stops early
-    const maxCells = maxM / WALK_DETOUR / this.net.scaleMetersPerUnit / c;
+    const maxCells = maxM / WALK_DETOUR / this.net.scaleMetersPerUnit / g.cell;
     const tx = t % W, ty = Math.floor(t / W);
     const h = (k: number) => {
+      if (t < 0) return 0;
       const dx = Math.abs((k % W) - tx), dy = Math.abs(Math.floor(k / W) - ty);
       return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
     };
@@ -171,10 +181,10 @@ export class Planner {
     const heap = new MinHeap();
     gs[s] = 0;
     heap.push(s, h(s));
-    let found = false;
     while (heap.size) {
-      const [u] = heap.pop()!;
-      if (u === t) { found = true; break; }
+      const [u, f] = heap.pop()!;
+      if (f > gs[u] + h(u) + 1e-9) continue;
+      if (u === t) break;
       const ux = u % W, uy = Math.floor(u / W);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
@@ -191,12 +201,19 @@ export class Planner {
         heap.push(v, ng + h(v));
       }
     }
-    if (!found) return null;
+    return { gs, from };
+  }
+
+  /** The walk from a to b found by a grid search from a, straightened where the ground allows. */
+  private gridPath(search: { gs: Float64Array; from: Int32Array }, a: Pt, b: Pt): { path: Pt[]; meters: number } | null {
+    const g = this.net.walkGrid;
+    const t = this.dryCellNear(b);
+    if (t < 0 || !isFinite(search.gs[t])) return null;
     const cells: Pt[] = [];
-    for (let k = t; k !== -1; k = from[k]) cells.push([((k % W) + 0.5) * c, (Math.floor(k / W) + 0.5) * c]);
+    for (let k = t; k !== -1; k = search.from[k]) cells.push([((k % g.w) + 0.5) * g.cell, (Math.floor(k / g.w) + 0.5) * g.cell]);
     cells.reverse();
     const raw: Pt[] = [a, ...cells, b];
-    // straighten: from each kept point, go as far along as a dry straight line reaches
+    // from each kept point, go as far along as a dry straight line reaches
     const path: Pt[] = [raw[0]];
     let i = 0;
     while (i < raw.length - 1) {
@@ -207,8 +224,21 @@ export class Planner {
     }
     let units = 0;
     for (let k = 1; k < path.length; k++) units += dist(path[k - 1], path[k]);
-    const meters = this.m(units) * WALK_DETOUR;
-    return meters <= maxM ? { path, meters } : null;
+    return { path, meters: this.m(units) * WALK_DETOUR };
+  }
+
+  /**
+   * The shortest walk over walkable ground (land, streets, bridges, causeways)
+   * from a to b, no longer than maxM: a straight line when that stays dry,
+   * otherwise around the water.
+   */
+  walkRoute(a: Pt, b: Pt, maxM: number): { path: Pt[]; meters: number } | null {
+    const straight = this.walkMeters(a, b);
+    if (straight != null) return straight <= maxM ? { path: [a, b], meters: straight } : null;
+    if (this.m(dist(a, b)) * WALK_DETOUR > maxM) return null;
+    const search = this.gridSearch(a, maxM, b);
+    const r = search && this.gridPath(search, a, b);
+    return r && r.meters <= maxM ? r : null;
   }
 
   private buildPattern(line: Line, lineIdx: number, dir: 0 | 1): Pattern {
@@ -262,20 +292,33 @@ export class Planner {
   }
 
   private buildWalkNeighbors(): void {
-    const maxUnits = TRANSFER_WALK_M / this.net.scaleMetersPerUnit;
     const st = this.net.stops;
+    const modes = new Map<string, Set<Mode>>();
+    for (const l of this.net.lines) for (const id of l.stopIds) (modes.get(id) ?? modes.set(id, new Set()).get(id)!).add(l.mode);
+    /** a change of mode at a station gets the longer walk */
+    const limit = (a: Stop, b: Stop) => {
+      const ma = modes.get(a.id), mb = modes.get(b.id);
+      const station = [...(ma ?? []), ...(mb ?? [])].some((m) => m !== 'bus');
+      const change = !ma || !mb || [...ma].some((m) => !mb.has(m)) || [...mb].some((m) => !ma.has(m));
+      return station && change ? STATION_TRANSFER_M : TRANSFER_WALK_M;
+    };
+    // the limits are straight-line distances, as they always were; walking adds the street detour
+    const maxUnits = STATION_TRANSFER_M / this.net.scaleMetersPerUnit;
     for (const s of st) this.walkNeighbors.set(s.id, []);
     for (let i = 0; i < st.length; i++) {
       for (let j = i + 1; j < st.length; j++) {
         const a = st[i], b = st[j];
-        let m: number | null = null;
+        let walk: { m: number; path?: Pt[] } | null = null;
         if (a.pos && b.pos) {
-          const d = dist(a.pos, b.pos);
-          if (d <= maxUnits) m = this.walkMeters(a.pos, b.pos);
-        } else if (a.offmap && b.offmap && a.town && a.town === b.town) m = 150;
-        if (m != null) {
-          this.walkNeighbors.get(a.id)!.push({ id: b.id, m });
-          this.walkNeighbors.get(b.id)!.push({ id: a.id, m });
+          if (dist(a.pos, b.pos) > maxUnits) continue;
+          const max = limit(a, b) * WALK_DETOUR;
+          const r = this.walkRoute(a.pos, b.pos, max);
+          if (r) walk = { m: r.meters, path: r.path.length > 2 ? r.path : undefined };
+        } else if (a.offmap && b.offmap && a.town && a.town === b.town) walk = { m: 150 };
+        if (walk) {
+          const path = walk.path;
+          this.walkNeighbors.get(a.id)!.push({ id: b.id, m: walk.m, route: path && (() => path) });
+          this.walkNeighbors.get(b.id)!.push({ id: a.id, m: walk.m, route: path && (() => [...path].reverse()) });
         }
       }
     }
@@ -310,16 +353,36 @@ export class Planner {
     this.baseEdges = edges;
   }
 
-  /** Stops reachable on foot from an endpoint (meters). */
-  accessStops(ep: Endpoint, maxWalkM: number): { id: string; m: number }[] {
-    if (ep.stopId && !ep.pos) return [{ id: ep.stopId, m: 0 }];
+  /**
+   * Stops reachable on foot from an endpoint, in meters, with the way around
+   * the water when a straight line would cross it. A stop endpoint also
+   * reaches the stops a short walk away, off the map included.
+   */
+  accessStops(ep: Endpoint, maxWalkM: number): Walk[] {
     if (ep.stopId) return [{ id: ep.stopId, m: 0 }, ...(this.walkNeighbors.get(ep.stopId) || [])];
     if (!ep.pos) return [];
-    const all = this.net.stops
-      .filter((s) => s.pos)
-      .map((s) => ({ id: s.id, m: this.walkMeters(ep.pos as Pt, s.pos as Pt) }))
-      .filter((x): x is { id: string; m: number } => x.m != null)
-      .sort((a, b) => a.m - b.m);
+    const p = ep.pos;
+    let flood: { gs: Float64Array; from: Int32Array } | null | undefined;
+    const all: Walk[] = [];
+    for (const s of this.net.stops) {
+      if (!s.pos) continue;
+      const to = s.pos;
+      const straight = this.walkMeters(p, to);
+      if (straight != null) {
+        all.push({ id: s.id, m: straight });
+        continue;
+      }
+      if (this.m(dist(p, to)) * WALK_DETOUR > maxWalkM) continue;
+      // one flood from the endpoint serves every stop around the water
+      if (flood === undefined) flood = this.gridSearch(p, maxWalkM);
+      const t = flood ? this.dryCellNear(to) : -1;
+      if (!flood || t < 0 || !isFinite(flood.gs[t])) continue;
+      const f = flood;
+      const m = f.gs[t] * this.net.walkGrid.cell * this.net.scaleMetersPerUnit * WALK_DETOUR;
+      let cached: Pt[] | undefined;
+      all.push({ id: s.id, m, route: () => (cached ??= this.gridPath(f, p, to)?.path ?? [p, to]) });
+    }
+    all.sort((a, b) => a.m - b.m);
     const within = all.filter((x) => x.m <= maxWalkM);
     return within.length >= 3 ? within : all.slice(0, 4);
   }
@@ -341,15 +404,16 @@ export class Planner {
       it.label = label;
       results.push(it);
     };
+    const ends = { access: this.accessStops(from, maxWalkM), egress: this.accessStops(to, maxWalkM) };
     let best: Itinerary | null = null;
     for (const pr of profiles) {
-      const it = this.search(from, to, opts, maxWalkM, pr);
+      const it = this.search(from, to, opts, pr, ends);
       if (pr.label === 'Fastest') best = it;
       push(it, pr.label);
     }
     if (best) {
       for (const lid of best.lineIds) {
-        push(this.search(from, to, opts, maxWalkM, { label: 'Alternative', walkWeight: 1, boardPenalty: 6, banned: new Set([lid]) }), 'Alternative');
+        push(this.search(from, to, opts, { label: 'Alternative', walkWeight: 1, boardPenalty: 6, banned: new Set([lid]) }, ends), 'Alternative');
       }
     }
     // A walk-only option, over land, streets, bridges and causeways, when it is
@@ -373,12 +437,12 @@ export class Planner {
     return this.finish([leg], opts, 'walk');
   }
 
-  private search(from: Endpoint, to: Endpoint, opts: PlanOptions, maxWalkM: number, pr: Profile): Itinerary | null {
+  private search(from: Endpoint, to: Endpoint, opts: PlanOptions, pr: Profile, ends: { access: Walk[]; egress: Walk[] }): Itinerary | null {
     const O = this.nodeCount, D = this.nodeCount + 1;
     const N = this.nodeCount + 2;
     const allowed = (l: Line) => (opts.modes?.[l.mode] ?? true) && !pr.banned?.has(l.id);
-    const access = this.accessStops(from, maxWalkM);
-    const egress = new Map(this.accessStops(to, maxWalkM).map((x) => [this.stopIndex.get(x.id)!, x.m]));
+    const access = ends.access;
+    const egress = new Map(ends.egress.map((x) => [this.stopIndex.get(x.id)!, x.m]));
     if (!access.length || !egress.size) return null;
 
     const distArr = new Float64Array(N).fill(Infinity);
@@ -441,7 +505,7 @@ export class Planner {
     const chain: { node: number; edge: Edge | null }[] = [];
     for (let v = D; v !== -1; v = prev[v]) chain.push({ node: v, edge: prevEdge[v] });
     chain.reverse();
-    return this.toItinerary(chain, from, to, opts, timeArr);
+    return this.toItinerary(chain, from, to, opts, timeArr, ends);
   }
 
   /** The stop index of a stop node of either kind. */
@@ -454,7 +518,7 @@ export class Planner {
     return { kind: 'stop', id, name: s.name, pos: s.pos, stopId: id };
   }
 
-  private toItinerary(chain: { node: number; edge: Edge | null }[], from: Endpoint, to: Endpoint, opts: PlanOptions, timeArr: Float64Array): Itinerary {
+  private toItinerary(chain: { node: number; edge: Edge | null }[], from: Endpoint, to: Endpoint, opts: PlanOptions, timeArr: Float64Array, ends: { access: Walk[]; egress: Walk[] }): Itinerary {
     const O = this.nodeCount, D = this.nodeCount + 1;
     const legs: Leg[] = [];
     let i = 1;
@@ -463,21 +527,24 @@ export class Planner {
       const { edge } = chain[i];
       if (!edge) { i++; continue; }
       if (edge.kind === 'walk') {
-        // merge consecutive walk edges
+        // merge consecutive walk edges (a trip has one at a time, but stay general)
         const start = chain[i - 1].node;
         let j = i;
         while (j + 1 < chain.length && chain[j + 1].edge?.kind === 'walk') j++;
         const pts: Pt[] = [];
         let meters = 0;
-        for (let k = i - 1; k <= j; k++) {
-          const ep = nodeEndpoint(chain[k].node);
-          if (ep.pos) {
-            if (pts.length) meters += this.m(dist(pts[pts.length - 1], ep.pos)) * WALK_DETOUR;
-            pts.push(ep.pos);
-          } else if (k > i - 1) meters += 150;
+        for (let k = i; k <= j; k++) {
+          const hop = this.walkHop(chain[k - 1].node, chain[k].node, nodeEndpoint, ends);
+          meters += hop.m;
+          for (const q of hop.path) {
+            const last = pts[pts.length - 1];
+            if (!last || last[0] !== q[0] || last[1] !== q[1]) pts.push(q);
+          }
         }
         const end = chain[j].node;
-        if (start !== end && (meters > 1 || pts.length < 2)) {
+        // no empty step from a stop to itself (a trip that starts or ends at a stop, on or off the map)
+        const sameStop = !!nodeEndpoint(start).stopId && nodeEndpoint(start).stopId === nodeEndpoint(end).stopId;
+        if (start !== end && !sameStop && (meters > 1 || pts.length < 2)) {
           legs.push({ kind: 'walk', from: nodeEndpoint(start), to: nodeEndpoint(end), distanceM: meters, minutes: walkMinutes(meters), path: pts });
         }
         i = j + 1;
@@ -524,6 +591,24 @@ export class Planner {
       }
     }
     return this.finish(legs, opts, 'transit');
+  }
+
+  /** Length and shape of one walk in a trip: the way in, a transfer, or the way out. */
+  private walkHop(a: number, b: number, nodeEndpoint: (n: number) => Endpoint, ends: { access: Walk[]; egress: Walk[] }): { m: number; path: Pt[] } {
+    const O = this.nodeCount, D = this.nodeCount + 1;
+    const ea = nodeEndpoint(a), eb = nodeEndpoint(b);
+    let w: Walk | undefined;
+    let reverse = false;
+    if (a === O) w = ends.access.find((x) => x.id === eb.stopId);
+    else if (b === D) {
+      w = ends.egress.find((x) => x.id === ea.stopId);
+      reverse = true; // found from the destination's side
+    } else w = this.walkNeighbors.get(ea.stopId!)?.find((x) => x.id === eb.stopId);
+    const straight = [ea.pos, eb.pos].filter((p): p is Pt => !!p);
+    let path = w?.route ? w.route() : straight;
+    if (reverse && w?.route) path = [...path].reverse();
+    const m = w?.m ?? (ea.pos && eb.pos ? this.m(dist(ea.pos, eb.pos)) * WALK_DETOUR : 150);
+    return { m, path };
   }
 
   /** Geometry and length of a ride over consecutive pattern positions. */

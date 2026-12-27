@@ -123,7 +123,8 @@ describe('walks in a trip', () => {
           continue;
         }
         for (let i = 1; i < it.legs.length; i++) expect(it.legs[i].kind === 'walk' && it.legs[i - 1].kind === 'walk', `${a.name} to ${b.name}`).toBe(false);
-        for (const l of it.legs) if (l.kind === 'walk') expect(l.path.length, `${a.name} to ${b.name}`).toBeLessThanOrEqual(2);
+        // a walk may bend around water, but every stretch of it is on dry ground
+        for (const l of it.legs) if (l.kind === 'walk') for (let i = 1; i < l.path.length; i++) expect(planner.canWalk(l.path[i - 1], l.path[i]), `${a.name} to ${b.name}`).toBe(true);
       }
     }
   });
@@ -155,5 +156,54 @@ describe('walks in a trip', () => {
     const r = planner.walkRoute([450, 320], [485, 313], 4000);
     expect(r?.path).toHaveLength(2); // straight along the causeway
     expect(planner.walkRoute([560, 330], [560, 380], 400)).toBeNull(); // straight across is wet, and around is too far
+  });
+});
+
+describe('multimodal trips', () => {
+  const stop = (id: string): Endpoint => {
+    const s = net.stops.find((x) => x.id === id)!;
+    return { kind: 'stop', id, name: s.name, pos: s.pos, stopId: id };
+  };
+  const modesOf = (lineIds: string[]) => new Set(lineIds.map((id) => net.lines.find((l) => l.id === id)!.mode));
+
+  it('combines modes when one is not enough', () => {
+    // Peacock Bay to Dalton Island: train or bus to the ferry
+    const toIsland = planner.plan(district('peacock-bay'), district('dalton-island'))[0];
+    expect(toIsland.lineIds).toContain('FERRY');
+    expect(modesOf(toIsland.lineIds).size).toBeGreaterThan(1);
+    // Dalton Island to the airport: the ferry, then something on land
+    const fromIsland = planner.plan(district('dalton-island'), district('vcia'))[0];
+    expect(fromIsland.lineIds[0]).toBe('FERRY');
+    expect(modesOf(fromIsland.lineIds).size).toBeGreaterThan(1);
+  });
+
+  it('walks between stations of different modes', () => {
+    // Keys Loop at Salton to the Amloco train at Vice City Central: one walk of about 560 m between them
+    const it = planner.plan(stop('rb-hamlet'), stop('st-breakwater-quarry'))[0];
+    expect(it.lineIds).toEqual(['KL', 'AMLOCO']);
+    const walks = it.legs.filter((l) => l.kind === 'walk');
+    expect(walks).toHaveLength(1);
+    expect(walks[0].distanceM).toBeGreaterThan(450);
+    expect(walks[0].distanceM).toBeLessThan(750);
+  });
+
+  it('starts from an off-map town on whichever service is there', () => {
+    // Port Gellhorn has an Amloco station and a State Loop bus stop a short walk apart
+    const it = planner.plan(stop('st-port-gellhorn'), district('downtown'))[0];
+    expect(it.lineIds[0]).toBe('SL');
+  });
+
+  it('leaves out empty steps and keeps every walk on dry ground', () => {
+    const ends = [stop('rb-hamlet'), stop('st-grayson'), stop('rb-southwind'), district('dalton-island'), district('vcia'), district('peacock-bay'), place('ogm-pay-n-spray-008'), place('ogm-landmark-007')];
+    for (const a of ends) for (const b of ends) {
+      if (a === b) continue;
+      for (const it of planner.plan(a, b)) {
+        for (const l of it.legs) {
+          if (l.kind !== 'walk') continue;
+          expect(l.distanceM, `${a.name} to ${b.name}`).toBeGreaterThan(1);
+          for (let i = 1; i < l.path.length; i++) expect(planner.canWalk(l.path[i - 1], l.path[i]), `${a.name} to ${b.name}`).toBe(true);
+        }
+      }
+    }
   });
 });
