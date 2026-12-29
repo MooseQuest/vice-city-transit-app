@@ -7,6 +7,9 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  // JSON modules ship as JSON.parse('...'): the browser reads a string of JSON
+  // much faster than the same data written as a JavaScript object
+  json: { stringify: true },
   esbuild: {
     jsx: 'automatic',
     jsxImportSource: 'preact',

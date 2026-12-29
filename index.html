@@ -33,6 +33,14 @@
     <meta name="referrer" content="strict-origin-when-cross-origin" />
   </head>
   <body>
+    <!-- a plain frame that paints as soon as the stylesheet arrives; main.tsx removes it once the app renders -->
+    <div id="shell" class="app-shell" aria-hidden="true">
+      <div class="app-shell-top">
+        <svg class="logo" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" class="logo-bg" /><path d="M9 31c6-9 11-13 15-13s9 4 15 13" class="logo-route" /><circle cx="9" cy="31" r="3.2" class="logo-stop" /><circle cx="24" cy="18" r="3.2" class="logo-stop" /><circle cx="39" cy="31" r="3.2" class="logo-stop" /></svg>
+        <span>VCT</span>
+      </div>
+      <div class="app-shell-map"></div>
+    </div>
     <div id="app"></div>
     <noscript>VCT needs JavaScript to show the interactive map. You can still download the PDF line maps at /maps/.</noscript>
     <script type="module" src="/src/main.tsx"></script>

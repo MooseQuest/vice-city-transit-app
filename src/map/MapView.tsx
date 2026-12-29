@@ -99,6 +99,8 @@ class MapController {
   placeLayer = L.layerGroup();
   /** in-game places (shops, garages, jobs); open ones claim their spot first */
   poiLayer = L.layerGroup();
+  /** the in-game place markers exist (they are built on first use) */
+  poisDrawn = false;
   pois: { marker: L.Marker; place: Place; closed: boolean }[] = [];
   labelLayer = L.layerGroup();
   /** parks, marinas and lifeguard towers */
@@ -108,6 +110,10 @@ class MapController {
   focusLayer = L.layerGroup();
   unsub: () => void;
   last: Partial<UiState> = {};
+  /** label sizes per font pixel, measured once per map style */
+  labelSizes = new WeakMap<Element, { w: number; h: number; style: string }>();
+  /** pin and bubble boxes relative to their anchors, measured once */
+  fixedBoxes = new WeakMap<Element, { l: number; t: number; r: number; b: number }>();
   /** the map container's size, kept by the resize observer */
   size: { w: number; h: number } | null = null;
   /** the water polygons, which take the holiday pattern */
@@ -157,7 +163,6 @@ class MapController {
     this.drawLines();
     this.drawStops();
     this.drawPlaces();
-    this.drawPois();
     this.drawLabels();
     this.drawFeatures();
     [this.featureLayer, this.stopLayer, this.stationLayer, this.poiLayer, this.placeLayer, this.labelLayer, this.itinLayer, this.pinLayer, this.focusLayer].forEach((g) => g.addTo(map));
@@ -428,6 +433,18 @@ class MapController {
     }
   }
 
+  /**
+   * The 260 in-game place markers are built the first time they are shown
+   * (zoomed in with places on), not at start: they cost the first load a
+   * good share of its time on a slow phone.
+   */
+  ensurePois() {
+    if (this.poisDrawn) return;
+    this.poisDrawn = true;
+    this.drawPois();
+    this.applyPoiState();
+  }
+
   drawPois() {
     for (const p of net.places) {
       const c = poiCategory(p);
@@ -517,15 +534,26 @@ class MapController {
       type Box = { l: number; t: number; r: number; b: number };
       const placed: Box[] = [];
       const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
-      // option bubbles, leg chips and the A/B pins come first and always show
-      const origin0 = this.map.getContainer().getBoundingClientRect();
-      const lo = this.map.containerPointToLayerPoint([0, 0]);
+      // Option bubbles, leg chips and the A/B pins come first and always show.
+      // Their size does not change with the zoom, so each is measured once
+      // (relative to its anchor) and then placed by arithmetic: reading the
+      // page's layout on every zoom step froze the map for a moment.
       const fixed: L.Marker[] = [...this.tripMarkers];
       this.pinLayer.eachLayer((l) => { fixed.push(l as L.Marker); });
       for (const m of fixed) {
-        const el = m.getElement()?.firstElementChild ?? m.getElement();
-        const r = el?.getBoundingClientRect();
-        if (r && r.width > 0) placed.push({ l: r.left - origin0.left + lo.x, t: r.top - origin0.top + lo.y, r: r.right - origin0.left + lo.x, b: r.bottom - origin0.top + lo.y });
+        const el = (m.getElement()?.firstElementChild ?? m.getElement()) as HTMLElement | undefined;
+        if (!el) continue;
+        const a = this.map.latLngToLayerPoint(m.getLatLng());
+        let off = this.fixedBoxes.get(el);
+        if (!off) {
+          const r = el.getBoundingClientRect();
+          if (!r.width) continue;
+          const c = this.map.getContainer().getBoundingClientRect();
+          const ac = this.map.latLngToContainerPoint(m.getLatLng());
+          off = { l: r.left - c.left - ac.x, t: r.top - c.top - ac.y, r: r.right - c.left - ac.x, b: r.bottom - c.top - ac.y };
+          this.fixedBoxes.set(el, off);
+        }
+        placed.push({ l: a.x + off.l, t: a.y + off.t, r: a.x + off.r, b: a.y + off.b });
       }
       const scale = Number(this.map.getContainer().style.getPropertyValue('--station-scale')) || 1;
       const half = 8 * scale + 1;
@@ -541,26 +569,41 @@ class MapController {
         el.classList.toggle('m-declutter', hide);
         if (!hide) placed.push(box);
       }
-      // labels are sized by CSS, so measure them; one layout pass for all
-      const origin = this.map.getContainer().getBoundingClientRect();
-      const layerOrigin = this.map.containerPointToLayerPoint([0, 0]);
+      // Labels are sized by CSS. Each is measured once per map style; after
+      // that its box is its measured size scaled by its font size now, which
+      // the browser gives without laying the page out again.
+      const style = this.map.getContainer().dataset.style || '';
       // districts first, busiest first; then islands, open water, and road names last
       const rank = { district: 0, island: 1, water: 2, road: 3 } as const;
       const labels = [...this.labels].sort((a, b) => rank[a.kind] - rank[b.kind] || b.stops - a.stops);
-      const rects = labels.map(({ marker }) => marker.getElement()?.querySelector('span')?.getBoundingClientRect());
+      const sizes = labels.map(({ marker }) => {
+        const el = marker.getElement();
+        const span = el?.querySelector('span');
+        // a hidden name (road names below zoom 1) takes no room
+        if (!el || !span || getComputedStyle(el).display === 'none') return null;
+        const fs = parseFloat(getComputedStyle(span).fontSize) || 0;
+        if (!fs) return null;
+        let m = this.labelSizes.get(span);
+        if (!m || m.style !== style) {
+          const r = span.getBoundingClientRect();
+          if (!r.width) return null;
+          m = { w: r.width / fs, h: r.height / fs, style };
+          this.labelSizes.set(span, m);
+        }
+        return { w: m.w * fs, h: m.h * fs };
+      });
       labels.forEach(({ marker, kind }, i) => {
         const el = marker.getElement();
         const span = el?.querySelector('span');
-        const r = rects[i];
-        if (!el || !span || !r || r.width === 0) return;
-        // where the name sits now, without any earlier nudge
-        const dx0 = parseFloat(span.style.getPropertyValue('--dx')) || 0;
-        const dy0 = parseFloat(span.style.getPropertyValue('--dy')) || 0;
-        // trim the text box a little: names may touch, they may not run into each other
-        const base = { l: r.left - origin.left + layerOrigin.x + 1 - dx0, t: r.top - origin.top + layerOrigin.y + 2 - dy0, r: r.right - origin.left + layerOrigin.x - 1 - dx0, b: r.bottom - origin.top + layerOrigin.y - 2 - dy0 };
+        const size = sizes[i];
+        if (!el || !span || !size) return;
+        // the name centred on its anchor; trim the box a little: names may touch, they may not run into
+        // each other (a little less than 2 px top and bottom, so rounding never tips two into overlapping)
+        const a = this.map.latLngToLayerPoint(marker.getLatLng());
+        const base = { l: a.x - size.w / 2 + 1, t: a.y - size.h / 2 + 1.75, r: a.x + size.w / 2 - 1, b: a.y + size.h / 2 - 1.75 };
         // try the name on its spot, then just above, below, right and left of
         // it, then the corners, then a line further up or down
-        const w = r.width, h = r.height, sx = w / 2 + 10, sy = h + 2;
+        const w = size.w, h = size.h, sx = w / 2 + 10, sy = h + 2;
         // a road name stays on its road: it shows where it is, or not at all
         const spots: [number, number][] = kind === 'road' ? [[0, 0]] : [[0, 0], [0, -sy], [0, sy], [sx, 0], [-sx, 0], [sx, -sy], [-sx, -sy], [sx, sy], [-sx, sy], [0, -2 * sy], [0, 2 * sy]];
         const spot = spots.find(([dx, dy]) => {
@@ -622,7 +665,9 @@ class MapController {
       if (el) el.style.display = showStops ? '' : 'none';
     });
     host.classList.toggle('m-show-places', z >= 1);
-    host.classList.toggle('m-show-pois', z >= 1.25 && ui.get().showPois);
+    const showPois = z >= 1.25 && ui.get().showPois;
+    if (showPois) this.ensurePois();
+    host.classList.toggle('m-show-pois', showPois);
     host.classList.toggle('m-show-place-names', z >= 2);
     host.classList.toggle('m-show-features', z >= 1.5);
     host.style.setProperty('--station-scale', String(Math.max(0.6, Math.min(1, 0.85 + z * 0.15))));
