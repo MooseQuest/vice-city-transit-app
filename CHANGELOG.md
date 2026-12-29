@@ -3,6 +3,28 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-29
+
+### Changed
+- Faster on phones (measured on a phone profile with a 4x slower CPU on
+  slow 4G, median of three loads):
+  - The page paints in about 0.6 s instead of 1.6 s: a plain frame (the
+    top bar and an empty map) is in the HTML and shows as soon as the
+    stylesheet arrives, until the app replaces it.
+  - The page is busy for 1.0 s instead of 1.2 s while it starts; its
+    longest freeze is 0.56 s instead of 0.71 s.
+  - The 260 in-game place markers are built the first time they show
+    (zoomed in with places on), not at start.
+  - Zooming spends about a fifth less time blocked: the map measures each
+    name once per map style and places it by arithmetic after that,
+    instead of reading the page's layout on every zoom step.
+  - Error monitoring downloads 57 KB instead of 150 KB (compressed): only
+    the parts of Sentry VCT uses are bundled.
+  - Analytics and error monitoring load once the page is idle after the
+    map is up. Errors from before then are kept and sent when monitoring
+    starts.
+  - The network data ships as a JSON string the browser parses directly.
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

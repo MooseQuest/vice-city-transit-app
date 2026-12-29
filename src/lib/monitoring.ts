@@ -6,9 +6,29 @@
 import { APP_VERSION, SENTRY_DSN, isProductionHost } from '../config';
 import { telemetryAllowed } from './privacy';
 
-type SentryModule = typeof import('@sentry/browser');
+type SentryModule = typeof import('./sentry-lite');
 let sentry: SentryModule | null = null;
 let starting = false;
+
+/**
+ * Sentry loads once the page is idle, after the first paint. Errors before
+ * then are kept here (a few at most) and sent when it starts, so loading it
+ * later loses nothing.
+ */
+const early: unknown[] = [];
+const keep = (e: Event) => {
+  if (early.length >= 10) return;
+  early.push(e instanceof PromiseRejectionEvent ? e.reason : (e as ErrorEvent).error ?? (e as ErrorEvent).message);
+};
+export function bufferEarlyErrors(): void {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('error', keep);
+  window.addEventListener('unhandledrejection', keep);
+}
+function stopBuffering(): void {
+  window.removeEventListener('error', keep);
+  window.removeEventListener('unhandledrejection', keep);
+}
 
 export function monitoringAllowed(): boolean {
   return !!SENTRY_DSN && isProductionHost() && telemetryAllowed();
@@ -18,7 +38,7 @@ export async function initMonitoring(): Promise<void> {
   if (sentry || starting || !monitoringAllowed()) return;
   starting = true;
   try {
-    const Sentry = await import('@sentry/browser');
+    const Sentry = await import('./sentry-lite');
     if (!monitoringAllowed()) return; // switched off while the SDK was loading
     Sentry.init({
       dsn: SENTRY_DSN,
@@ -37,6 +57,9 @@ export async function initMonitoring(): Promise<void> {
       },
     });
     sentry = Sentry;
+    // from here Sentry's own handlers catch errors; send the ones from before it loaded
+    stopBuffering();
+    for (const e of early.splice(0)) Sentry.captureException(e);
   } catch {
     /* monitoring must never break the app */
   } finally {
