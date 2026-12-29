@@ -155,6 +155,42 @@ its name, category, position, chapter or edition, with a reason), then
 garage, the GTA+ membership garage, a rooftop pickup listed as golf, and
 the seven courses inside the Griffin Shooting Range.
 
+## Leonida beyond the poster
+
+The poster only covers Vice City. The rest of the state comes from the same
+two community datasets (CC BY 4.0), imported by `scripts/import-region.mjs`
+(`npm run region`) into `data/region/region.json`:
+
+- **Regional stations and stops.** The Amloco stations at Capri, Port
+  Gellhorn, Draper Island, Grayson, Millport, Ambrosia and Waning Sands
+  are the train stations Open GTA 6 Map lists. The Keys Loop stops are the
+  bus stops on Palmetto Ave (Hamlet), Sunbelt Hwy (Key Lento) and Queen
+  Palm Ave (Southwind). The State Loop stops are US-9 (Port Gellhorn) and
+  US-35 (Ambrosia). Breakwater Quarry and Grassrivers have no stop in the
+  data, so they stand at the quarry and at the one Grassrivers landmark,
+  marked approximate.
+- **Towns** (17) at the median of the landmarks gtadb places in each, with
+  their county; they are searchable and routable like neighborhoods.
+- **Counties** and **named natural features** (lakes, mountains and hills,
+  rivers, keys and bays). The open sea around the state is not named,
+  because no coastline is drawn for it to sit in.
+- **In-game places** across the state: `npm run pois` keeps the places
+  beyond the poster (207 more after duplicates) instead of dropping them.
+
+Positions use the poster's spline inside the poster and a least-squares
+affine fit of the same control points beyond it, blended over 150 units at
+the poster's edge so nothing jumps.
+
+There is no coastline outside Vice City yet: the datasets have points, not
+shapes, and an outline guessed from where the points are would invent bays
+and lakes. So the map draws the traced area (the poster and the open sea
+east of it) as land and water, and the rest of Leonida on a plain backdrop.
+The regional lines run dashed and straight between their stations beyond
+the poster; the planner keeps their reported travel times. Walk-only trips
+that start or end out there are kept under 1.5 km, since a longer one
+could cross water we cannot see. Screenshots of the in-game map would let
+us trace the rest of the coast.
+
 ## Map features
 
 The map carries more than the poster drew. Some of it comes from the

@@ -54,7 +54,7 @@ function build(): Entry[] {
   const out: Entry[] = [];
   for (const d of net.districts) {
     out.push({
-      hit: { type: 'district', id: d.id, title: d.name, subtitle: d.island ? 'Island' : 'Neighborhood', endpoint: { kind: 'district', id: d.id, name: d.name, pos: d.at } },
+      hit: { type: 'district', id: d.id, title: d.name, subtitle: d.town ? `Town - ${d.county || 'Leonida'}` : d.island ? 'Island' : 'Neighborhood', endpoint: { kind: 'district', id: d.id, name: d.name, pos: d.at } },
       keys: [norm(d.name), ...(d.label ? [norm(d.label)] : [])],
       weight: 1.1,
     });

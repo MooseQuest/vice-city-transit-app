@@ -449,7 +449,10 @@ export class Planner {
     // A walk-only option, over land, streets, bridges and causeways, when it is
     // short or not much slower than the quickest ride.
     if (from.pos && to.pos) {
-      const route = this.walkRoute(from.pos, to.pos, WALK_ONLY_MAX_M);
+      // Outside the traced poster there is no coastline yet, so a long walk there could cross water
+      // (between the Keys, say): keep walk-only trips that start or end out there to a short walk.
+      const traced = (p: Pt) => p[0] >= this.net.bounds[0][0] && p[1] >= this.net.bounds[0][1] && p[0] <= this.net.bounds[1][0] && p[1] <= this.net.bounds[1][1];
+      const route = this.walkRoute(from.pos, to.pos, traced(from.pos) && traced(to.pos) ? WALK_ONLY_MAX_M : DEFAULT_MAX_WALK_M);
       const quickest = Math.min(...results.map((r) => r.minutes));
       if (route) {
         const walk = this.walkOnly(from, to, route, opts);
@@ -650,8 +653,22 @@ export class Planner {
     for (let k = 0; k < positions.length - 1; k++) {
       const a = p.dists[positions[k]], b = p.dists[positions[k + 1]];
       if (a == null || b == null) {
-        // off-map hop: approximate length from the explicit minutes
+        // off-map hop: approximate length from the explicit minutes, drawn straight between the two stops
         meters += (p.seg[positions[k]] * REAL_SECONDS_PER_GAME_MINUTE * line.speedKmh) / 3.6;
+        const pa = this.stopById.get(p.stops[positions[k]])?.pos, pb = this.stopById.get(p.stops[positions[k + 1]])?.pos;
+        if (pa && pb) {
+          // Leaving the poster: along the traced route to where it ends, then straight to the off-map stop.
+          // Coming back: straight to that point, then along the route. As the line is drawn on the map.
+          const end = cum[cum.length - 1];
+          let pts: Pt[];
+          if (a != null) pts = [...slicePath(line.path, cum, a, end), pb];
+          else if (b != null) pts = [pa, ...slicePath(line.path, cum, b, end).reverse()];
+          else pts = [pa, pb];
+          for (const q of pts) {
+            const last = path[path.length - 1];
+            if (!last || last[0] !== q[0] || last[1] !== q[1]) path.push(q);
+          }
+        }
         continue;
       }
       const forwardWrap = line.loop && ((p.dir === 0 && b < a) || (p.dir === 1 && b > a));

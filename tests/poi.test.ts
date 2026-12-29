@@ -70,20 +70,28 @@ describe('in-game places data', () => {
       return false;
     };
     const ids = new Set<string>();
+    const [[rx0, ry0], [rx1, ry1]] = net.region.bounds;
+    let beyond = 0;
     for (const p of pois) {
       expect(ids.has(p.id), p.id).toBe(false);
       ids.add(p.id);
-      expect(p.at[0]).toBeGreaterThanOrEqual(0);
-      expect(p.at[0]).toBeLessThanOrEqual(840);
-      expect(p.at[1]).toBeGreaterThanOrEqual(0);
-      expect(p.at[1]).toBeLessThanOrEqual(1020);
-      expect(walkable(p.at[0], p.at[1]), `${p.id} is in the water`).toBe(true);
+      const inPoster = p.at[0] >= 0 && p.at[0] <= 840 && p.at[1] >= 0 && p.at[1] <= 1020;
+      if (inPoster) {
+        // inside the traced poster, every place stands on land
+        expect(walkable(p.at[0], p.at[1]), `${p.id} is in the water`).toBe(true);
+      } else {
+        // beyond it, within Leonida (there is no coastline there to check against)
+        beyond++;
+        expect(p.at[0] >= rx0 && p.at[0] <= rx1 && p.at[1] >= ry0 && p.at[1] <= ry1, `${p.id} is outside Leonida`).toBe(true);
+      }
       expect(p.chapter).toBeGreaterThanOrEqual(1);
       expect(p.chapter).toBeLessThanOrEqual(5);
       if (p.until != null) expect(p.until).toBeGreaterThanOrEqual(p.chapter!);
       expect(p.name.trim().length).toBeGreaterThan(1);
       expect(['ogm', 'gtadb']).toContain(p.src);
     }
+    // the places across Leonida beyond the poster are kept too
+    expect(beyond).toBeGreaterThan(150);
   });
 
   it('credits both sources and keeps their licenses', () => {

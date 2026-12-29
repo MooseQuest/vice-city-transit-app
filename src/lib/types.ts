@@ -20,6 +20,8 @@ export interface Line {
   dwellSec: number;
   fare: number;
   path: Pt[];
+  /** beyond the poster: from where the traced path ends, straight through the off-map stations (drawn dashed) */
+  offPath?: Pt[];
   stopIds: string[];
   stopDist: (number | null)[];
   segmentMinutes?: (number | null)[];
@@ -37,6 +39,8 @@ export interface Stop {
   modes: Mode[];
   district?: string;
   offmap?: boolean;
+  /** an off-map stop placed at its town, with no stop of its own in the community data */
+  posApprox?: boolean;
   region?: string;
   town?: string;
   timepoint?: boolean;
@@ -49,6 +53,9 @@ export interface District {
   label?: string;
   at: Pt;
   island?: boolean;
+  /** a town elsewhere in Leonida, beyond the Vice City poster */
+  town?: boolean;
+  county?: string;
 }
 
 export interface Place {
@@ -102,6 +109,8 @@ export interface Network {
     lifeguards: Pt[];
   };
   walkGrid: { cell: number; w: number; h: number; rows: string[] };
+  /** Leonida beyond the poster: how far it reaches, county names and named natural features */
+  region: { bounds: [Pt, Pt]; traced: [Pt, Pt]; counties: { name: string; at: Pt }[]; nature: { name: string; kind: string; at: Pt }[] };
 }
 
 /** Where a trip starts or ends. */

@@ -41,6 +41,8 @@ const pois = read('data/pois/pois.json').pois;
 const water = [...read('data/basemap.water.json').water, ...(read('data/basemap.extra.json').waterExtensions || []).map((w) => ({ outer: w.outer, holes: [] }))];
 const extra = read('data/basemap.extra.json');
 const features = read('data/pois/features.json');
+// Leonida beyond the poster (scripts/import-region.mjs): stop positions, towns, counties, natural features
+const region = read('data/region/region.json');
 
 /** @type {Map<string, any>} */
 const stops = new Map();
@@ -491,9 +493,9 @@ function smoothRing(ring, tol = 1.2) {
   return r.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
 }
 // band 1 from about 170 m out, band 2 from about 450 m (cells are 3 units of 7 m)
-// Where a band reaches the map's edge, carry it out as far as the sea itself goes past the frame.
-const pastEdge = ([x, y]) => [x > 840 ? 840 + FAR + 110 : x < 0 ? -FAR : x, y > 1020 ? 1020 + FAR : y < 0 ? -FAR : y];
-const depth = [8, 21].map((level, i) => ({ level: i + 1, rings: contours(depthField, dw, dh, DC, level).map((r) => smoothRing(r).map(pastEdge)) }));
+// a band that reaches the poster's east edge carries on over the open sea east of it (clipped to the traced area later)
+const eastward = ([x, y]) => [x > 840 ? 1400 : x, y];
+const depth = [8, 21].map((level, i) => ({ level: i + 1, rings: contours(depthField, dw, dh, DC, level).map((r) => smoothRing(r).map(eastward)) }));
 
 const rd = ([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
 const onMap = ([x, y]) => x >= 0 && y >= 0 && x <= 840 && y <= 1020;
@@ -615,11 +617,86 @@ for (const t of features.lifeguards) {
 const nearBeach = lifeguards.length;
 console.log(`basemap: ${coast.length} stretches of coast, ${depth.map((d) => `${d.rings.length} depth-${d.level} outlines`).join(', ')}, ${beaches.length} ocean beaches (${nearBeach} of ${features.lifeguards.length} lifeguard towers by one), ${roadNames.length} road and bridge names`);
 
+// ------------------------------------------------------------- Leonida
+// Off-map stops stand where the community maps put their station or stop; the
+// planner keeps their explicit minutes (stopDist stays null), so only walking
+// and drawing use the positions.
+for (const s of stops.values()) {
+  const r = s.offmap && region.stops[s.id];
+  if (!r) continue;
+  s.pos = r.at;
+  if (r.approx) s.posApprox = true;
+}
+// towns join the districts after the stops are named, so no Vice City stop is renamed after one
+const towns = region.towns.map((t) => ({ id: `town-${slug(t.name)}`, name: t.name, at: t.at, town: true, county: t.county }));
+const nearestTown = (pos) => towns.reduce((best, t) => (dist(t.at, pos) < dist(best.at, pos) ? t : best), towns[0]);
+const inPoster = ([x, y]) => x >= 0 && y >= 0 && x <= 840 && y <= 1020;
+/** Vice City's districts inside the poster; beyond it, whichever district or town is nearest. */
+const districtFor = (pos) => {
+  if (inPoster(pos)) return nearestDistrict(pos).id;
+  const d = nearestDistrict(pos), t = nearestTown(pos);
+  return dist(t.at, pos) < dist(d.at, pos) ? t.id : d.id;
+};
+for (const s of stops.values()) if (s.offmap && s.pos) s.district = districtFor(s.pos);
+// Lines that leave the poster: from where the traced path ends, straight through
+// their off-map stations (and back again for a loop). Drawn dashed: the route
+// between towns is not traced.
+for (const l of outLines) {
+  const def = other.lines.find((x) => x.id === l.id);
+  const off = def?.stations.filter((st) => st.offmap) || [];
+  if (!off.length) continue;
+  const posOf = (st) => {
+    const id = def.mode === 'regional' ? `rb-${slug(st.name)}` : `st-${slug(st.name)}`;
+    return region.stops[id]?.at;
+  };
+  const pts = off.map(posOf).filter(Boolean);
+  if (pts.length !== off.length) throw new Error(`${l.id}: an off-map station has no position in data/region/region.json`);
+  const end = l.path[l.path.length - 1];
+  l.offPath = [end, ...pts, ...(def.loop ? [end] : [])];
+}
+console.log(`Leonida: ${[...stops.values()].filter((s) => s.offmap && s.pos).length} off-map stops placed, ${towns.length} towns, ${outLines.filter((l) => l.offPath).length} lines drawn beyond the poster`);
+
+/**
+ * Clip a ring to the traced poster (Sutherland-Hodgman against its rectangle).
+ * Beyond the poster the map has no coastline, so no water is drawn there:
+ * the open-sea strips that carried the water past the frame would show as
+ * slabs on the neutral backdrop.
+ */
+// the traced area: the poster, and the open Atlantic east of it (Vice Beach faces nothing but sea)
+const TRACED = [[0, 0], [1400, 1020]];
+function clipToPoster(ring) {
+  const [[, ], [tx1]] = TRACED;
+  const edges = [
+    [(p) => p[0] >= 0, (a, b) => [0, a[1] + ((b[1] - a[1]) * (0 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[0] <= tx1, (a, b) => [tx1, a[1] + ((b[1] - a[1]) * (tx1 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[1] >= 0, (a, b) => [a[0] + ((b[0] - a[0]) * (0 - a[1])) / (b[1] - a[1]), 0]],
+    [(p) => p[1] <= 1020, (a, b) => [a[0] + ((b[0] - a[0]) * (1020 - a[1])) / (b[1] - a[1]), 1020]],
+  ];
+  let out = ring;
+  for (const [inside, cut] of edges) {
+    const input = out;
+    out = [];
+    for (let i = 0; i < input.length; i++) {
+      const a = input[i], b = input[(i + 1) % input.length];
+      if (inside(b)) {
+        if (!inside(a)) out.push(cut(a, b));
+        out.push(b);
+      } else if (inside(a)) out.push(cut(a, b));
+    }
+    if (!out.length) break;
+  }
+  return out.map(rd);
+}
+const drawnWater = basemapWater
+  .map((w) => ({ outer: clipToPoster(w.outer), holes: w.holes.map(clipToPoster).filter((h) => h.length >= 3) }))
+  .filter((w) => w.outer.length >= 3);
+const drawnDepth = depth.map((d) => ({ level: d.level, rings: d.rings.map(clipToPoster).filter((r) => r.length >= 3) }));
+
 // ------------------------------------------------------------------ output
 const placesOut = [
-  ...places.map((p) => ({ ...p, district: p.district || nearestDistrict(p.at).id })),
+  ...places.map((p) => ({ ...p, district: p.district || districtFor(p.at) })),
   // in-game places from the community maps (scripts/import-pois.mjs); the game coordinates stay in data/ only
-  ...pois.map(({ game, srcId, also, ...p }) => ({ ...p, district: nearestDistrict(p.at).id })),
+  ...pois.map(({ game, srcId, also, ...p }) => ({ ...p, district: districtFor(p.at) })),
 ];
 const network = {
   schema: 1,
@@ -629,14 +706,15 @@ const network = {
   modes: MODE_DEFAULTS,
   lines: outLines,
   stops: [...stops.values()],
-  districts,
+  districts: [...districts, ...towns],
   places: placesOut,
+  region: { bounds: region.bounds, traced: TRACED, counties: region.counties, nature: region.nature.map(({ name, kind, at }) => ({ name, kind, at })) },
   basemap: {
-    water: basemapWater,
+    water: drawnWater,
     roads: extra.roads,
     areas: extra.areas,
     coast,
-    depth,
+    depth: drawnDepth,
     beaches,
     names: roadNames,
     // from the gtadb.org community map (scripts/import-features.mjs)

@@ -1298,12 +1298,15 @@ select {
   --shallow: #ffffff;
   --coast: #86b6d4;
   --beach: #f4e3b5;
+  --outside: #e4e0d8;
+  --county-label: #8a8170;
+  --peak-label: #7a5c3a;
   --deep: #2f6f9f;
   --water-label: #3d6f96;
   --road-label: #6b6250;
   --park-label: #2e7d4f;
   --dim: 0.18;
-  background: var(--land);
+  background: var(--outside);
   font-family: var(--font);
 }
 .map[data-style='poster'] {
@@ -1322,6 +1325,9 @@ select {
   --stop-stroke: #3b3532;
   /* the printed poster is flat: no beaches, no shallows, just a fine shoreline */
   --shore: transparent;
+  --outside: #d9d0c8;
+  --county-label: #7a6e66;
+  --peak-label: #5f4a3a;
   --water-label: #5f534b;
   --road-label: #4a403a;
   --park-label: #3f5f3a;
@@ -1346,6 +1352,9 @@ select {
   --stop-stroke: #1f252d;
   --shore: #2b3138;
   --beach: #3a3830;
+  --outside: #181c22;
+  --county-label: #6f7a87;
+  --peak-label: #b39a7c;
   --deep: #000a14;
   --deep-o: 0.3;
   --surf: #cfe3f0;
@@ -1377,6 +1386,9 @@ select {
   --stop-stroke: #1b221e;
   --shore: #cdb98a;
   --beach: #e2cc95;
+  --outside: #343d38;
+  --county-label: #b7c0b4;
+  --peak-label: #e3cfa6;
   --deep: #061a2b;
   --deep-o: 0.32;
   --surf: #ffffff;
@@ -1422,7 +1434,6 @@ select {
   text-transform: uppercase;
   letter-spacing: 0.12em;
   font-weight: 800;
-  font-size: calc(9.5px + var(--z, 0) * 1.4px);
   text-shadow:
     0 1px 2px rgba(0, 0, 0, 0.85),
     0 0 4px rgba(0, 0, 0, 0.6);
@@ -1433,7 +1444,8 @@ select {
   letter-spacing: 0.18em;
 }
 .leaflet-container {
-  background: var(--land);
+  /* beyond the traced poster: no coastline yet, so neither land nor sea */
+  background: var(--outside);
   outline: none;
 }
 .m-picking,
@@ -1508,18 +1520,19 @@ select {
   display: none;
 }
 /* names on the water and along roads */
-.m-label-water span {
+/* label sizes come from MapController.setLabelSizes (--fs-*), so the label pass never reads a style */
+.m-label.m-label-water span {
   font-style: italic;
   font-weight: 600;
   color: var(--water-label);
   letter-spacing: 0.14em;
-  font-size: calc(10px + var(--z, 0) * 1.6px);
+  font-size: var(--fs-water, 10px);
   text-shadow: none;
 }
-.m-label-ocean span {
+.m-label.m-label-ocean span {
   text-transform: uppercase;
   letter-spacing: 0.32em;
-  font-size: calc(9.5px + var(--z, 0) * 1.8px);
+  font-size: var(--fs-ocean, 10px);
 }
 .m-label-road {
   display: none;
@@ -1532,7 +1545,7 @@ select {
   transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) rotate(var(--angle, 0deg));
   font-weight: 600;
   font-style: normal;
-  font-size: calc(8.5px + var(--z, 0) * 1.2px);
+  font-size: var(--fs-road, 9px);
   color: var(--road-label);
   letter-spacing: 0.03em;
 }
@@ -1599,6 +1612,60 @@ select {
 }
 .m-feature-park .m-feature-name {
   color: var(--park-label);
+}
+.m-traced {
+  fill: var(--land);
+  fill-opacity: 1;
+}
+.m-line-off {
+  stroke-dasharray: 1 7;
+  stroke-linecap: round;
+  stroke-opacity: 0.9;
+}
+.m-station-regional {
+  border-radius: 999px;
+}
+/* Leonida beyond the poster: towns, counties and natural features */
+.m-label.m-label-town span {
+  font-weight: 800;
+  font-size: var(--fs-town, 11px);
+  letter-spacing: 0.02em;
+}
+.m-label-county {
+  display: none;
+}
+.m-zoomed-out .m-label-county {
+  display: block;
+}
+.m-label.m-label-county span {
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  font-weight: 700;
+  font-size: var(--fs-county, 10px);
+  color: var(--county-label);
+}
+.m-label-nature {
+  display: none;
+}
+.m-show-nature .m-label-nature {
+  display: block;
+}
+.m-label.m-label-nature span {
+  font-style: italic;
+  font-weight: 600;
+  font-size: var(--fs-nature, 9px);
+  color: var(--water-label);
+}
+.m-label.m-nature-peak span {
+  color: var(--peak-label);
+}
+.m-nature-peak span::before {
+  content: '\25B2\00A0';
+  font-style: normal;
+  font-size: 0.8em;
+}
+.m-label.m-nature-island span {
+  color: var(--island-label);
 }
 .m-area {
   fill: var(--airport);
@@ -1839,6 +1906,10 @@ select {
   background: none;
   border: 0;
 }
+/* a name far outside the view: out of the layout until a pan or zoom brings it near */
+.m-offscreen {
+  display: none !important;
+}
 /* hidden by the map's declutter pass where it would overlap something more important */
 .m-declutter {
   visibility: hidden !important;
@@ -1850,7 +1921,7 @@ select {
   transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px)));
   white-space: nowrap;
   font-weight: 700;
-  font-size: calc(10.5px + var(--z, 0) * 1.6px);
+  font-size: var(--fs-label, 10.5px);
   color: var(--label);
   text-shadow:
     0 0 2px var(--label-halo),
