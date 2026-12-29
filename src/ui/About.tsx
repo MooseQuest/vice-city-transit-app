@@ -22,6 +22,9 @@ export function About() {
         <li>Train, Metro Mule, ferry, Amloco and regional loop services and stop names reported by the player community.</li>
         <li>Neighborhoods as printed on the poster and points of interest named in community guides.</li>
         <li>
+          Leonida beyond Vice City: {net.districts.filter((d) => d.town).length} towns, the regional stations and stops, counties and named lakes, mountains, rivers and keys, at their positions on the community maps. Only Vice City's coastline is traced so far, so the rest of the state sits on a plain backdrop and the regional lines are drawn straight between their stops.
+        </li>
+        <li>
           {net.places.filter((p) => p.src).length} <Link view="places">in-game places</Link> (shops, garages, safehouses, jobs and activities) with the story chapter each opens in.
         </li>
       </ul>
@@ -30,7 +33,7 @@ export function About() {
       </p>
       <h3>Map data credits</h3>
       <p class="fineprint">
-        In-game place locations, and the bay names, parks, marinas, bridge names and lifeguard towers on the map: Map data from{' '}
+        In-game place locations, the towns, stations and natural features across Leonida, and the bay names, parks, marinas, bridge names and lifeguard towers on the map: Map data from{' '}
         <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noopener noreferrer">
           Open GTA 6 Map
         </a>{' '}

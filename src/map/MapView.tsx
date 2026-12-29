@@ -72,6 +72,21 @@ export function MapView() {
   return <div ref={el} class="map" role="application" aria-label="Vice City transit map" />;
 }
 
+type LabelSize = 'label' | 'town' | 'water' | 'ocean' | 'nature' | 'road' | 'county';
+
+/**
+ * Label font sizes in px at a zoom, per map style. The CSS reads them as --fs-*
+ * (set by setLabelSizes), and the label pass uses the same numbers, so it never
+ * has to read a style back: that forced the page to restyle on every zoom step.
+ */
+function labelFontSizes(z: number, style: string): Record<LabelSize, number> {
+  if (style === 'game') {
+    const all = 9.5 + z * 1.4;
+    return { label: all, town: all, water: all, ocean: all, nature: all, road: all, county: all };
+  }
+  return { label: 10.5 + z * 1.6, town: 11 + z * 1.6, water: 10 + z * 1.6, ocean: 9.5 + z * 1.8, nature: 9 + z * 1.3, road: 8.5 + z * 1.2, county: 10 };
+}
+
 /** 24 x 24 symbols for the map's small features */
 const FEATURE_PATHS = {
   // a round-topped tree on a trunk
@@ -85,12 +100,16 @@ const FEATURE_PATHS = {
 class MapController {
   map: L.Map;
   lineLayers = new Map<string, { casing: L.Polyline; stroke: L.Polyline; line: Line }>();
+  /** the dashed parts of lines beyond the poster */
+  offLines: { off: L.Polyline; line: Line }[] = [];
   stopLayer = L.layerGroup();
   stationLayer = L.layerGroup();
   /** station markers in drawing priority: interchanges first */
   stations: { marker: L.Marker; lines: number; rank: number }[] = [];
   /** district label markers; busier districts claim their spot first */
-  labels: { marker: L.Marker; kind: 'district' | 'island' | 'water' | 'road'; stops: number }[] = [];
+  labels: { marker: L.Marker; kind: 'district' | 'town' | 'island' | 'water' | 'nature' | 'county' | 'road'; size: LabelSize; stops: number }[] = [];
+  /** label font sizes in px for the current zoom and style (setLabelSizes) */
+  fontSizes: Record<LabelSize, number> = labelFontSizes(0, 'maps');
   declutterFrame = 0;
   /** option bubbles, leg chips and A/B pins: drawn on top, never hidden, names keep off them */
   tripMarkers: L.Marker[] = [];
@@ -99,8 +118,10 @@ class MapController {
   placeLayer = L.layerGroup();
   /** in-game places (shops, garages, jobs); open ones claim their spot first */
   poiLayer = L.layerGroup();
-  /** the in-game place markers exist (they are built on first use) */
+  /** the in-game place markers have started to be built (on first use) */
   poisDrawn = false;
+  /** in-game places whose markers are not built yet: far from anywhere the map has shown */
+  poiQueue: Place[] = [];
   pois: { marker: L.Marker; place: Place; closed: boolean }[] = [];
   labelLayer = L.layerGroup();
   /** parks, marinas and lifeguard towers */
@@ -133,7 +154,8 @@ class MapController {
   constructor(host: HTMLElement) {
     const map = L.map(host, {
       crs: L.CRS.Simple,
-      minZoom: -2,
+      // far enough out to see all of Leonida on a phone
+      minZoom: -3,
       maxZoom: 4,
       zoomSnap: 0.25,
       zoomDelta: 0.5,
@@ -170,6 +192,11 @@ class MapController {
 
     map.on('zoomend', () => this.onZoom());
     map.on('zoomend moveend', () => this.updatePanLimit());
+    // places and labels that a pan brings into view are built and sorted out once it ends
+    map.on('moveend', () => {
+      if (this.poisDrawn && this.map.getContainer().classList.contains('m-show-pois')) this.ensurePois();
+      this.declutter();
+    });
     map.on('click', (e: L.LeafletMouseEvent) => this.onClick(e));
     map.on('contextmenu', (e: L.LeafletMouseEvent) => this.onContext(e));
     this.onZoom();
@@ -324,9 +351,12 @@ class MapController {
     // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
     const rings = net.basemap.water.map((w) => [w.outer.map(ll), ...w.holes.map((h) => h.map(ll))]);
     // Terrain grain under everything; only the game style shows it.
-    const [[x0, y0], [x1, y1]] = net.bounds;
-    const m = 600;
-    this.land = L.polygon([ll([x0 - m, y0 - m]), ll([x1 + m, y0 - m]), ll([x1 + m, y1 + m]), ll([x0 - m, y1 + m])], { pane: 'water', className: 'm-land', stroke: false, interactive: false }).addTo(this.map);
+    // Beyond the traced poster there is no coastline yet: the map's backdrop there is neutral (CSS
+    // --outside), and only the traced area is drawn as land, with a faint edge round it.
+    const [[tx0, ty0], [tx1, ty1]] = net.region.traced;
+    const traced = [ll([tx0, ty0]), ll([tx1, ty0]), ll([tx1, ty1]), ll([tx0, ty1])];
+    L.polygon(traced, { pane: 'water', className: 'm-traced', stroke: false, interactive: false }).addTo(this.map);
+    this.land = L.polygon(traced, { pane: 'water', className: 'm-land', stroke: false, interactive: false }).addTo(this.map);
     // Coast lines run only where water meets land (build-data), never along seams between water shapes.
     const coast = net.basemap.coast.map((c) => c.map(ll));
     const line = (pts: L.LatLngExpression[], className: string) => L.polyline(pts, { pane: 'water', className, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(this.map);
@@ -382,12 +412,24 @@ class MapController {
       stroke.addTo(this.map);
       this.lineLayers.set(line.id, { casing, stroke, line });
     }
+    // beyond the poster: straight and dashed through the off-map stations (the route between towns is not traced)
+    for (const line of net.lines) {
+      if (!line.offPath) continue;
+      const off = L.polyline(line.offPath.map(ll), { pane: 'lines', className: `m-line m-line-off m-mode-${line.mode}`, color: line.color, lineJoin: 'round', lineCap: 'round' });
+      off.bindTooltip(`${escapeHtml(line.short)} - ${escapeHtml(line.name)}`, { sticky: true, className: 'm-tip' });
+      off.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        navigate('line', line.id);
+      });
+      off.addTo(this.map);
+      this.offLines.push({ off, line });
+    }
   }
 
   drawStops() {
     for (const s of net.stops) {
       if (!s.pos) continue;
-      if (s.kind === 'bus') {
+      if (s.kind === 'bus' && !s.offmap) {
         const m = L.circleMarker(ll(s.pos), { pane: 'stops', radius: 3.5, className: `m-stop${s.lines.length > 1 ? ' m-stop-transfer' : ''}${s.timepoint ? ' m-stop-tp' : ''}` });
         m.bindTooltip(escapeHtml(s.name), { direction: 'top', offset: [0, -4], className: 'm-tip' });
         m.on('click', (e) => {
@@ -400,7 +442,8 @@ class MapController {
         const color = lineById.get(s.lines[0])?.color || '#333';
         const icon = L.divIcon({
           className: 'm-station-wrap',
-          html: `<span class="m-station m-station-${s.kind}"></span>`,
+          // an off-map bus stop is the town's stop: a round station, visible zoomed out
+          html: `<span class="m-station m-station-${s.offmap && s.kind === 'bus' ? 'regional' : s.kind}"></span>`,
           iconSize: [16, 16],
           iconAnchor: [8, 8],
         });
@@ -434,34 +477,44 @@ class MapController {
   }
 
   /**
-   * The 260 in-game place markers are built the first time they are shown
-   * (zoomed in with places on), not at start: they cost the first load a
-   * good share of its time on a slow phone.
+   * In-game place markers are built when they are first shown, and only for
+   * the part of Leonida in view (with a margin); a pan or zoom adds the ones
+   * it brings near. Building all 467 at once, most of them far off-screen,
+   * held up the zoom step that first showed them.
    */
   ensurePois() {
-    if (this.poisDrawn) return;
-    this.poisDrawn = true;
-    this.drawPois();
-    this.applyPoiState();
+    if (!this.poisDrawn) {
+      this.poisDrawn = true;
+      this.poiQueue = net.places.filter((p) => isPoi(p) && poiCategory(p));
+    }
+    if (!this.poiQueue.length) return;
+    const near = this.map.getBounds().pad(0.5);
+    const later: Place[] = [];
+    let added = false;
+    for (const p of this.poiQueue) {
+      if (near.contains(ll(p.at))) {
+        this.drawPoi(p);
+        added = true;
+      } else later.push(p);
+    }
+    this.poiQueue = later;
+    if (added) this.applyPoiState();
   }
 
-  drawPois() {
-    for (const p of net.places) {
-      const c = poiCategory(p);
-      if (!c || !isPoi(p)) continue;
-      // group and glyph come from our own table, never from the data
-      const icon = L.divIcon({
-        className: 'm-poi-wrap',
-        html: `<span class="m-poi m-grp-${c.group}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${c.glyph}"/></svg></span>`,
-        iconSize: [18, 18],
-        iconAnchor: [9, 9],
-      });
-      const m = L.marker(ll(p.at), { icon, pane: 'pois', title: `${p.name} (${c.label})`, alt: p.name, keyboard: true });
-      m.bindTooltip(() => this.poiTip(p, c.label), { direction: 'top', offset: [0, -8], className: 'm-tip' });
-      m.on('click', () => navigate('place', p.id));
-      this.poiLayer.addLayer(m);
-      this.pois.push({ marker: m, place: p, closed: false });
-    }
+  drawPoi(p: Place) {
+    const c = poiCategory(p)!;
+    // group and glyph come from our own table, never from the data
+    const icon = L.divIcon({
+      className: 'm-poi-wrap',
+      html: `<span class="m-poi m-grp-${c.group}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${c.glyph}"/></svg></span>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9],
+    });
+    const m = L.marker(ll(p.at), { icon, pane: 'pois', title: `${p.name} (${c.label})`, alt: p.name, keyboard: true });
+    m.bindTooltip(() => this.poiTip(p, c.label), { direction: 'top', offset: [0, -8], className: 'm-tip' });
+    m.on('click', () => navigate('place', p.id));
+    this.poiLayer.addLayer(m);
+    this.pois.push({ marker: m, place: p, closed: false });
   }
 
   poiTip(p: Place, label: string): string {
@@ -483,17 +536,30 @@ class MapController {
     const stopsIn = new Map<string, number>();
     for (const s of net.stops) if (s.district) stopsIn.set(s.district, (stopsIn.get(s.district) || 0) + 1);
     for (const d of net.districts) {
-      const icon = L.divIcon({ className: `m-label${d.island ? ' m-label-island' : ''}`, html: `<span>${escapeHtml(d.label || d.name)}</span>`, iconSize: [0, 0] });
+      const icon = L.divIcon({ className: `m-label${d.island ? ' m-label-island' : ''}${d.town ? ' m-label-town' : ''}`, html: `<span>${escapeHtml(d.label || d.name)}</span>`, iconSize: [0, 0] });
       const marker = L.marker(ll(d.at), { icon, pane: 'labels', interactive: false, keyboard: false });
       this.labelLayer.addLayer(marker);
-      this.labels.push({ marker, kind: d.island ? 'island' : 'district', stops: stopsIn.get(d.id) || 0 });
+      this.labels.push({ marker, kind: d.town ? 'town' : d.island ? 'island' : 'district', size: d.town ? 'town' : 'label', stops: stopsIn.get(d.id) || 0 });
+    }
+    // Leonida beyond the poster: counties (when zoomed out) and named natural features
+    for (const c of net.region.counties) {
+      const icon = L.divIcon({ className: 'm-label m-label-county', html: `<span>${escapeHtml(c.name)}</span>`, iconSize: [0, 0] });
+      const marker = L.marker(ll(c.at), { icon, pane: 'labels', interactive: false, keyboard: false });
+      this.labelLayer.addLayer(marker);
+      this.labels.push({ marker, kind: 'county', size: 'county', stops: 0 });
+    }
+    for (const n of net.region.nature) {
+      const icon = L.divIcon({ className: `m-label m-label-nature m-nature-${n.kind}`, html: `<span>${escapeHtml(n.name)}</span>`, iconSize: [0, 0] });
+      const marker = L.marker(ll(n.at), { icon, pane: 'labels', interactive: false, keyboard: false });
+      this.labelLayer.addLayer(marker);
+      this.labels.push({ marker, kind: 'nature', size: 'nature', stops: 0 });
     }
     // open water names (gtadb.org community map)
     for (const w of net.basemap.waterNames) {
       const icon = L.divIcon({ className: `m-label m-label-water m-label-${w.kind}`, html: `<span>${escapeHtml(w.name)}</span>`, iconSize: [0, 0] });
       const marker = L.marker(ll(w.at), { icon, pane: 'labels', interactive: false, keyboard: false });
       this.labelLayer.addLayer(marker);
-      this.labels.push({ marker, kind: 'water', stops: 0 });
+      this.labels.push({ marker, kind: 'water', size: w.kind === 'ocean' ? 'ocean' : 'water', stops: 0 });
     }
     // road and bridge names, set along the road
     for (const r of net.basemap.names) {
@@ -502,7 +568,7 @@ class MapController {
       this.labelLayer.addLayer(marker);
       // CSSOM, not a style attribute: the CSP allows this
       marker.on('add', () => marker.getElement()?.querySelector('span')?.style.setProperty('--angle', `${r.angle}deg`));
-      this.labels.push({ marker, kind: 'road', stops: 0 });
+      this.labels.push({ marker, kind: 'road', size: 'road', stops: 0 });
     }
   }
 
@@ -531,6 +597,10 @@ class MapController {
     cancelAnimationFrame(this.declutterFrame);
     this.declutterFrame = requestAnimationFrame(() => {
       this.placeBubbles();
+      // Only what is in view (with a margin) is sorted out: the map now spans all of Leonida, and
+      // labels far off-screen cost the zoom a moment for nothing. A pan re-runs this when it ends.
+      const view = this.map.getBounds().pad(0.3);
+      const inView = (m: L.Marker) => view.contains(m.getLatLng());
       type Box = { l: number; t: number; r: number; b: number };
       const placed: Box[] = [];
       const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
@@ -560,7 +630,7 @@ class MapController {
       const order = [...this.stations].sort((a, b) => b.lines - a.lines || a.rank - b.rank);
       for (const { marker } of order) {
         const el = marker.getElement();
-        if (!el) continue;
+        if (!el || !inView(marker)) continue;
         const p = this.map.latLngToLayerPoint(marker.getLatLng());
         const box = { l: p.x - half, t: p.y - half, r: p.x + half, b: p.y + half };
         const area = (2 * half) ** 2;
@@ -573,16 +643,22 @@ class MapController {
       // that its box is its measured size scaled by its font size now, which
       // the browser gives without laying the page out again.
       const style = this.map.getContainer().dataset.style || '';
-      // districts first, busiest first; then islands, open water, and road names last
-      const rank = { district: 0, island: 1, water: 2, road: 3 } as const;
-      const labels = [...this.labels].sort((a, b) => rank[a.kind] - rank[b.kind] || b.stops - a.stops);
-      const sizes = labels.map(({ marker }) => {
+      // districts first, busiest first; then towns, islands, open water, natural features, counties, and road names last
+      const rank = { district: 0, town: 1, island: 2, water: 3, nature: 4, county: 5, road: 6 } as const;
+      // names far off-screen leave the layout entirely: on every zoom the browser re-lays out the
+      // text of each name whose size changes, and most of Leonida's are nowhere near the view
+      for (const l of this.labels) l.marker.getElement()?.classList.toggle('m-offscreen', !inView(l.marker));
+      const labels = this.labels.filter((l) => inView(l.marker)).sort((a, b) => rank[a.kind] - rank[b.kind] || b.stops - a.stops);
+      // which names show at this zoom (the same classes the CSS keys them on)
+      const host = this.map.getContainer();
+      const shown = { road: host.classList.contains('m-show-places'), county: host.classList.contains('m-zoomed-out'), nature: host.classList.contains('m-show-nature') } as Record<string, boolean>;
+      const sizes = labels.map(({ marker, kind, size }) => {
         const el = marker.getElement();
         const span = el?.querySelector('span');
-        // a hidden name (road names below zoom 1) takes no room
-        if (!el || !span || getComputedStyle(el).display === 'none') return null;
-        const fs = parseFloat(getComputedStyle(span).fontSize) || 0;
-        if (!fs) return null;
+        // a hidden name (road names below zoom 1, say) takes no room
+        if (!el || !span || shown[kind] === false) return null;
+        // the font size is ours (setLabelSizes), so no style read forces the page to restyle mid-frame
+        const fs = this.fontSizes[size];
         let m = this.labelSizes.get(span);
         if (!m || m.style !== style) {
           const r = span.getBoundingClientRect();
@@ -618,7 +694,6 @@ class MapController {
       });
       // in-game places keep off everything above and off each other: the one
       // in focus first, then the ones open to this rider
-      const host = this.map.getContainer();
       if (!host.classList.contains('m-show-pois')) return;
       const box = (ll0: L.LatLng, half: number) => {
         const p = this.map.latLngToLayerPoint(ll0);
@@ -629,7 +704,7 @@ class MapController {
       const pois = [...this.pois].sort((a, b) => Number(b.place.id === focus) - Number(a.place.id === focus) || Number(a.closed) - Number(b.closed));
       for (const it of pois) {
         const el = it.marker.getElement();
-        if (!el) continue;
+        if (!el || !inView(it.marker)) continue;
         const b = box(it.marker.getLatLng(), 8);
         const hide = it.place.id !== focus && placed.some((o) => overlap(b, o) > 0);
         el.classList.toggle('m-declutter', hide);
@@ -638,12 +713,20 @@ class MapController {
     });
   }
 
+  /** Set the label font sizes for this zoom and style, for the CSS and the label pass alike. */
+  setLabelSizes() {
+    const host = this.map.getContainer();
+    this.fontSizes = labelFontSizes(this.map.getZoom(), host.dataset.style || 'maps');
+    for (const [k, v] of Object.entries(this.fontSizes)) host.style.setProperty(`--fs-${k}`, `${v.toFixed(2)}px`);
+  }
+
   // ------------------------------------------------------------ behavior
   onZoom() {
     const z = this.map.getZoom();
     const host = this.map.getContainer();
     host.dataset.zoom = String(Math.round(z));
     host.style.setProperty('--z', String(z));
+    this.setLabelSizes();
     const k = Math.pow(2, z);
     const w = Math.max(2.2, Math.min(7, 2.6 + z * 1.3));
     const sep = w * 0.95; // strand separation in px
@@ -656,6 +739,7 @@ class MapController {
       stroke.setStyle({ weight: ww });
       casing.setStyle({ weight: ww + 3 });
     }
+    for (const { off } of this.offLines) off.setStyle({ weight: Math.max(1.8, w - 0.6) });
     const showStops = z >= 0.75;
     const r = Math.max(2.5, Math.min(6, 2 + z * 1.2));
     this.stopLayer.eachLayer((l) => {
@@ -670,6 +754,9 @@ class MapController {
     host.classList.toggle('m-show-pois', showPois);
     host.classList.toggle('m-show-place-names', z >= 2);
     host.classList.toggle('m-show-features', z >= 1.5);
+    // all of Leonida in view: county names show, the city's detail steps back
+    host.classList.toggle('m-zoomed-out', z < -0.75);
+    host.classList.toggle('m-show-nature', z >= -2);
     host.style.setProperty('--station-scale', String(Math.max(0.6, Math.min(1, 0.85 + z * 0.15))));
     this.declutter();
   }
@@ -715,6 +802,7 @@ class MapController {
     const host = this.map.getContainer();
     if (force || prev.mapStyle !== s.mapStyle) {
       host.dataset.style = s.mapStyle;
+      this.setLabelSizes();
       this.declutter(); // the poster style uses heavier label type
     }
     if (force || prev.holiday !== s.holiday) this.applyHoliday(s.holiday);
@@ -736,6 +824,13 @@ class MapController {
           }
         }
         if (highlight && line.id === highlight) stroke.bringToFront();
+      }
+      for (const { off, line } of this.offLines) {
+        const el = off.getElement() as SVGElement | undefined;
+        if (!el) continue;
+        const active = highlight ? line.id === highlight : itin ? itin.lineIds.includes(line.id) : true;
+        el.classList.toggle('m-dim', dimAll && !active);
+        el.style.display = s.modes[line.mode] !== false ? '' : 'none';
       }
       host.classList.toggle('m-has-itin', !!itin);
       this.drawTrips(s);
@@ -1051,13 +1146,15 @@ class MapController {
 }
 
 /** The view's center may roam this far: the poster plus a margin of sea and land. */
-const PAN_AREA: [Pt, Pt] = [[-100, -100], [950, 1150]];
+/** The view's center stays over Leonida: the traced poster and the towns, stations and places beyond it. */
+const PAN_AREA: [Pt, Pt] = net.region.bounds;
 
 /** Corners of the area to frame on first load: every drawn line plus the district labels. */
 const INITIAL_VIEW: Pt[] = (() => {
   const pts: Pt[] = [];
   for (const l of net.lines) if (l.mode !== 'regional' && l.mode !== 'rail') pts.push(...l.path);
-  for (const d of net.districts) pts.push(d.at);
+  // Vice City's districts, not the towns elsewhere in Leonida
+  for (const d of net.districts) if (!d.town) pts.push(d.at);
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return [[Math.min(...xs) - 10, Math.min(...ys) - 10], [Math.max(...xs) + 10, Math.max(...ys) + 10]];
 })();

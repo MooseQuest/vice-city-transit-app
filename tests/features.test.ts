@@ -59,7 +59,8 @@ describe('coast, depth and beaches', () => {
   it('keeps deeper water inside the water', () => {
     // what each band fills (even-odd over its outlines) is water, everywhere on a grid over the map
     for (const d of b.depth) {
-      for (const r of d.rings) expect(Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1])).toBeLessThan(0.5);
+      // outlines are clipped to the traced area (the poster and the sea east of it)
+      for (const r of d.rings) for (const p of r) expect(p[0] >= 0 && p[1] >= 0 && p[0] <= 1400 && p[1] <= 1020, `${p}`).toBe(true);
       let filled = 0;
       for (let y = 4; y < 1020; y += 9) for (let x = 4; x < 840; x += 9) {
         const inside = d.rings.filter((r) => inRing([x, y], r)).length % 2 === 1;

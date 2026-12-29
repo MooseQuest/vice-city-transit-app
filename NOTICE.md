@@ -46,7 +46,8 @@ in [DATA.md](DATA.md#sources).
 
 ## Third-party data
 
-In-game place locations, and the bay and ocean names, parks, marinas,
+In-game place locations, the towns, regional stations, counties and natural
+features across Leonida, and the bay and ocean names, parks, marinas,
 bridge names and lifeguard towers on the map, are adapted from:
 
 - Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0 -

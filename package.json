@@ -1,6 +1,6 @@
 {
   "name": "vice-city-transit",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "private": true,
   "description": "VCT - an unofficial, fan-made trip planner and map for the Vice City transit system in Grand Theft Auto VI.",
   "license": "MIT",
@@ -25,6 +25,7 @@
     "data": "node scripts/build-data.mjs",
     "pois": "node scripts/import-pois.mjs",
     "features": "node scripts/import-features.mjs",
+    "region": "node scripts/import-region.mjs",
     "pdfs": "node scripts/build-pdfs.mjs",
     "social": "node scripts/build-social.mjs",
     "typecheck": "tsc --noEmit",

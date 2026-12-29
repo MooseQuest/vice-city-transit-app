@@ -37,13 +37,31 @@ describe('network data', () => {
     for (const s of net.stops) expect(s.lines.length).toBeGreaterThan(0);
   });
 
-  it('keeps on-map stops inside the map', () => {
+  it('keeps on-map stops inside the map, and places every off-map stop in Leonida', () => {
+    const [[rx0, ry0], [rx1, ry1]] = net.region.bounds;
     for (const s of net.stops) {
-      if (!s.pos) continue;
-      expect(s.pos[0]).toBeGreaterThanOrEqual(0);
-      expect(s.pos[0]).toBeLessThanOrEqual(840);
-      expect(s.pos[1]).toBeGreaterThanOrEqual(0);
-      expect(s.pos[1]).toBeLessThanOrEqual(1020);
+      if (!s.offmap) {
+        expect(s.pos, s.id).toBeTruthy();
+        expect(s.pos![0]).toBeGreaterThanOrEqual(0);
+        expect(s.pos![0]).toBeLessThanOrEqual(840);
+        expect(s.pos![1]).toBeGreaterThanOrEqual(0);
+        expect(s.pos![1]).toBeLessThanOrEqual(1020);
+        continue;
+      }
+      // every regional station and stop now has a position from the community maps
+      expect(s.pos, s.id).toBeTruthy();
+      const [x, y] = s.pos!;
+      expect(x >= rx0 && x <= rx1 && y >= ry0 && y <= ry1, s.id).toBe(true);
+      expect(x < 0 || y < 0 || x > 840 || y > 1020 || s.id === 'rb-hamlet', `${s.id} sits inside the poster`).toBe(true);
+    }
+  });
+
+  it('draws the lines that leave the poster through their off-map stations', () => {
+    for (const id of ['AMLOCO', 'SL', 'KL']) {
+      const l = net.lines.find((x) => x.id === id)!;
+      expect(l.offPath, id).toBeTruthy();
+      const off = l.stopIds.map((sid) => net.stops.find((s) => s.id === sid)!).filter((s) => s.offmap);
+      for (const s of off) expect(l.offPath!.some((p) => p[0] === s.pos![0] && p[1] === s.pos![1]), `${id} misses ${s.id}`).toBe(true);
     }
   });
 

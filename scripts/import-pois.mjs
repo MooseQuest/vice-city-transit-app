@@ -199,6 +199,42 @@ export function fitTransform(cp) {
   };
 }
 
+/**
+ * Game metres to poster units across all of Leonida. Inside the poster the
+ * spline above is used unchanged. Beyond it the spline, which bends to the
+ * poster's schematic drawing, would run wild far from its control points, so
+ * it hands over to a least-squares affine fit across a band of `band` units.
+ */
+export function fitStatewide(cp, bounds = [[0, 0], [840, 1020]], band = 150) {
+  const tps = fitTransform(cp);
+  // affine least squares: [px, py] = [a0 gx + a1 gy + a2, b0 gx + b1 gy + b2]
+  const N = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  const R = [[0, 0], [0, 0], [0, 0]];
+  for (const r of cp.rows) {
+    const v = [r[1], r[2], 1];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) N[i][j] += v[i] * v[j];
+      R[i][0] += v[i] * r[3];
+      R[i][1] += v[i] * r[4];
+    }
+  }
+  const X = solve(N, R);
+  const affine = (gx, gy) => [X[0][0] * gx + X[1][0] * gy + X[2][0], X[0][1] * gx + X[1][1] * gy + X[2][1]];
+  const [[x0, y0], [x1, y1]] = bounds;
+  const outside = ([x, y]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+  const fn = (gx, gy) => {
+    const t = tps(gx, gy);
+    const d = outside(t);
+    if (d === 0) return t;
+    const w = Math.min(1, d / band);
+    const a = affine(gx, gy);
+    return [t[0] * (1 - w) + a[0] * w, t[1] * (1 - w) + a[1] * w];
+  };
+  fn.affine = affine;
+  fn.tps = tps;
+  return fn;
+}
+
 // ------------------------------------------------------------------ helpers
 export const norm = (s) =>
   String(s || '')
@@ -263,15 +299,23 @@ async function main() {
   const overrides = read('data/pois/overrides.json');
   const net = read('src/generated/network.json');
   const curated = read('data/places.json').places;
-  const toPoster = fitTransform(cp);
+  // the poster's spline inside it, an affine fit across the rest of Leonida (fitStatewide)
+  const toPoster = fitStatewide(cp);
   const onLand = walkMask(net);
   const [[bx0, by0], [bx1, by1]] = net.bounds;
+  // how far the state reaches (scripts/import-region.mjs); places past the poster are kept within it
+  const [[rx0, ry0], [rx1, ry1]] = read('data/region/region.json').bounds;
   const SNAP = 12; // poster units, about 85 m
-  const stats = { ogm: 0, gtadb: 0, water: 0, outside: 0, dupes: 0, curated: 0, hidden: 0 };
+  const stats = { ogm: 0, gtadb: 0, water: 0, outside: 0, region: 0, dupes: 0, curated: 0, hidden: 0 };
 
   const place = (gx, gy) => {
     const p = toPoster(gx, gy);
-    if (p[0] < bx0 || p[1] < by0 || p[0] > bx1 || p[1] > by1) { stats.outside++; return null; }
+    if (p[0] < bx0 || p[1] < by0 || p[0] > bx1 || p[1] > by1) {
+      // beyond the traced poster there is no coastline to snap to: keep the place where it is, inside the state
+      if (p[0] < rx0 || p[1] < ry0 || p[0] > rx1 || p[1] > ry1) { stats.outside++; return null; }
+      stats.region++;
+      return p;
+    }
     const q = onLand(p, SNAP);
     if (!q) stats.water++;
     return q;
@@ -399,7 +443,7 @@ async function main() {
   const byCat = {};
   for (const p of out) byCat[p.category] = (byCat[p.category] || 0) + 1;
   console.log(`pois.json: ${out.length} POIs (${stats.ogm} from Open GTA 6 Map, ${stats.gtadb} from gtadb)`);
-  console.log(`  dropped: ${stats.outside} outside the map, ${stats.water} in the water, ${stats.dupes} duplicates, ${stats.curated} already curated, ${stats.hidden} hidden by overrides`);
+  console.log(`  ${stats.region} placed across Leonida beyond the poster; dropped: ${stats.outside} outside the state, ${stats.water} in the water, ${stats.dupes} duplicates, ${stats.curated} already curated, ${stats.hidden} hidden by overrides`);
   console.log('  ' + Object.entries(byCat).map(([k, v]) => `${k} ${v}`).join(', '));
 }
 

@@ -37,6 +37,11 @@ added. The control points in `data/pois/control-points.json` also use
 positions from those datasets. If you reuse these files, credit both
 sources as well as VCT.
 
+`data/region/region.json` (the positions of the regional stations and
+stops, the towns, counties and named natural features across Leonida) is
+adapted from both datasets the same way: only names and positions are
+kept, and positions are transformed onto the poster grid.
+
 `data/pois/features.json` (the names of Catalan Bay and the Atlantic Ocean,
 parks, marinas, bridge names and lifeguard towers on the map) is adapted
 from the GTA VI Landmarks Data in the same way: only names and positions

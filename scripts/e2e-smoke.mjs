@@ -354,6 +354,31 @@ await check('a travel mode that is off is called out and turned back on', deskto
   // WebKit notes on each new page load that the page is not cross-origin isolated
 }, /not cross-origin isolated/i);
 
+await check('Leonida beyond the poster: towns, regional lines and stations, and trips there', desktop, async (p) => {
+  await p.goto(base + '/');
+  await p.waitForSelector('path.m-water', { state: 'attached' });
+  const seen = await p.evaluate(() => ({
+    towns: document.querySelectorAll('.m-label-town').length,
+    offLines: document.querySelectorAll('path.m-line-off').length,
+    regionalStops: document.querySelectorAll('.m-station-regional').length,
+    traced: document.querySelectorAll('path.m-traced').length,
+  }));
+  if (seen.towns < 15 || seen.offLines !== 3 || seen.regionalStops < 5 || seen.traced !== 1) throw new Error(`Leonida not drawn: ${JSON.stringify(seen)}`);
+  // zoomed all the way out, the county names show
+  for (let i = 0; i < 6; i++) { await p.click('.leaflet-control-zoom-out'); await p.waitForTimeout(250); }
+  await p.waitForSelector('.m-zoomed-out .m-label-county:not(.m-declutter) span', { timeout: 5000 });
+  // a town is a destination like any neighborhood
+  await p.goto(base + '/#/directions');
+  await p.fill('#from', 'downtown');
+  await p.click('.sb-opt >> nth=0');
+  await p.fill('#to', 'port gellhorn');
+  await p.waitForSelector('.sb-opt:has-text("Town - Kelly County")');
+  await p.click('.sb-opt:has-text("Town - Kelly County")');
+  await p.waitForSelector('.itin-card', { timeout: 15000 });
+  const lines = await p.$$eval('.itin-card .badge', (els) => els.map((e) => e.textContent || ''));
+  if (!lines.some((t) => /SL|AM/.test(t))) throw new Error(`no regional line in the trips to Port Gellhorn: ${lines.join(', ')}`);
+});
+
 await check('in-game places are found and routed to', desktop, async (p) => {
   await p.goto(base + '/#/directions');
   await p.fill('#from', 'little cuba');

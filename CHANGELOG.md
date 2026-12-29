@@ -3,7 +3,30 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [1.3.1] - 2026-12-29
+## [1.4.0] - 2026-12-29
+
+### Added
+- All of Leonida, not just Vice City. Zoom out to see:
+  - the 17 towns (Port Gellhorn, Key Lento, Ambrosia, Capri, Grayson and
+    more), searchable and routable like neighborhoods;
+  - the Amloco, State Loop and Keys Loop drawn through their stations and
+    stops at their real positions, dashed and straight beyond Vice City;
+  - county names, and named lakes, mountains, rivers, keys and bays;
+  - 207 more in-game places across the state (467 in all), which trips
+    can now reach.
+  Positions come from the Open GTA 6 Map and gtadb.org community maps
+  (CC BY 4.0, credited). Only Vice City's coastline is traced, so the rest
+  of the state sits on a plain backdrop; screenshots of the in-game map
+  would let us trace it.
+- `npm run region` re-imports Leonida from the pinned datasets.
+
+### Changed
+- Trips that change between the Amloco and the State Loop at Ambrosia now
+  walk the real distance between the station and the US-35 bus stop
+  (about 850 m) instead of an assumed 150 m.
+- Walk-only trips that start or end beyond Vice City stay under 1.5 km,
+  since a longer one could cross water the map cannot show yet.
+
 
 ### Changed
 - Faster on phones (measured on a phone profile with a 4x slower CPU on
