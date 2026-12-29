@@ -1269,6 +1269,11 @@ select {
   --shore: #efe3c4;
   --shallow: #ffffff;
   --coast: #86b6d4;
+  --beach: #f4e3b5;
+  --deep: #2f6f9f;
+  --water-label: #3d6f96;
+  --road-label: #6b6250;
+  --park-label: #2e7d4f;
   --dim: 0.18;
   background: var(--land);
   font-family: var(--font);
@@ -1289,6 +1294,9 @@ select {
   --stop-stroke: #3b3532;
   /* the printed poster is flat: no beaches, no shallows, just a fine shoreline */
   --shore: transparent;
+  --water-label: #5f534b;
+  --road-label: #4a403a;
+  --park-label: #3f5f3a;
   --shallow-o0: 0;
   --shallow-o1: 0;
   --shallow-o2: 0;
@@ -1309,6 +1317,14 @@ select {
   --stop-fill: #e6edf3;
   --stop-stroke: #1f252d;
   --shore: #2b3138;
+  --beach: #3a3830;
+  --deep: #000a14;
+  --deep-o: 0.3;
+  --surf: #cfe3f0;
+  --surf-o: 0.3;
+  --water-label: #6f97b8;
+  --road-label: #a39b86;
+  --park-label: #7fc79b;
   --shallow: #4a8db8;
   --shallow-o1: 0.12;
   --shallow-o2: 0.18;
@@ -1332,6 +1348,14 @@ select {
   --stop-fill: #ffffff;
   --stop-stroke: #1b221e;
   --shore: #cdb98a;
+  --beach: #e2cc95;
+  --deep: #061a2b;
+  --deep-o: 0.32;
+  --surf: #ffffff;
+  --surf-o: 0.65;
+  --water-label: #a5cfe6;
+  --road-label: #efe6c8;
+  --park-label: #a8dcb4;
   --shallow: #6cc8e2;
   --shallow-o1: 0.2;
   --shallow-o2: 0.3;
@@ -1429,6 +1453,124 @@ select {
   stroke: var(--coast);
   stroke-width: 1px;
   stroke-opacity: 0.85;
+}
+/* ocean beaches, deeper water and the surf (build-data derives them from the coast) */
+.m-beach {
+  fill: none;
+  stroke: var(--beach, var(--shore));
+  stroke-width: clamp(3px, calc(9px + var(--z, 0) * 5px), 30px);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.m-deep {
+  fill: var(--deep);
+  fill-opacity: var(--deep-o, 0.14);
+}
+.m-surf {
+  fill: none;
+  stroke: var(--surf, #ffffff);
+  stroke-opacity: var(--surf-o, 0.75);
+  stroke-width: clamp(0.8px, calc(1.2px + var(--z, 0) * 0.5px), 2.5px);
+  stroke-dasharray: 7 5;
+  stroke-linecap: round;
+}
+.map[data-style='poster'] .m-deep,
+.map[data-style='poster'] .m-beach,
+.map[data-style='poster'] .m-surf {
+  display: none;
+}
+/* names on the water and along roads */
+.m-label-water span {
+  font-style: italic;
+  font-weight: 600;
+  color: var(--water-label);
+  letter-spacing: 0.14em;
+  font-size: calc(10px + var(--z, 0) * 1.6px);
+  text-shadow: none;
+}
+.m-label-ocean span {
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+  font-size: calc(9.5px + var(--z, 0) * 1.8px);
+}
+.m-label-road {
+  display: none;
+}
+.m-show-places .m-label-road {
+  display: block;
+}
+/* two classes: the general label rule further down must not drop the rotation */
+.m-label.m-label-road span {
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) rotate(var(--angle, 0deg));
+  font-weight: 600;
+  font-style: normal;
+  font-size: calc(8.5px + var(--z, 0) * 1.2px);
+  color: var(--road-label);
+  letter-spacing: 0.03em;
+}
+/* parks, marinas and lifeguard towers */
+.m-feature-wrap {
+  background: none;
+  border: 0;
+  display: none !important;
+}
+.m-show-features .m-feature-park,
+.m-show-features .m-feature-marina,
+.m-show-place-names .m-feature-lifeguard {
+  display: block !important;
+}
+.m-feature {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--feat-bg);
+  box-shadow: 0 0 0 1.5px var(--label-halo);
+}
+.m-feature svg {
+  width: 11px;
+  height: 11px;
+  fill: #ffffff;
+}
+.m-feature-park {
+  --feat-bg: #2e8b57;
+}
+.m-feature-marina {
+  --feat-bg: #1a73e8;
+}
+.m-feature-lifeguard {
+  --feat-bg: #d93025;
+}
+.m-feature-lifeguard .m-feature {
+  width: 13px;
+  height: 13px;
+}
+.m-feature-lifeguard .m-feature svg {
+  width: 9px;
+  height: 9px;
+}
+.m-feature-name {
+  display: none;
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--label);
+  text-shadow:
+    0 0 2px var(--label-halo),
+    0 0 2px var(--label-halo),
+    0 0 4px var(--label-halo);
+}
+.m-show-place-names .m-feature-name {
+  display: block;
+}
+.m-feature-park .m-feature-name {
+  color: var(--park-label);
 }
 .m-area {
   fill: var(--airport);

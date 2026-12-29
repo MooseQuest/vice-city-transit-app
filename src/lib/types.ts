@@ -88,6 +88,18 @@ export interface Network {
     water: WaterPoly[];
     roads: { name: string; kind: string; path: Pt[] }[];
     areas: { name: string; kind: string; outer: Pt[] }[];
+    /** where water meets land, for the shore, shallows and shoreline */
+    coast: Pt[][];
+    /** deeper water, band 1 farther out than band 2's edge; even-odd rings */
+    depth: { level: number; rings: Pt[][] }[];
+    /** coast facing the open Atlantic, and where the surf breaks off it */
+    beaches: { path: Pt[]; surf: Pt[] }[];
+    /** road and bridge names, set along the road */
+    names: { name: string; kind: string; at: Pt; angle: number }[];
+    waterNames: { name: string; kind: string; at: Pt }[];
+    parks: { name: string; at: Pt }[];
+    marinas: { name: string; at: Pt }[];
+    lifeguards: Pt[];
   };
   walkGrid: { cell: number; w: number; h: number; rows: string[] };
 }

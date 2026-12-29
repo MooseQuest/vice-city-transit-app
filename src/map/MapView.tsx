@@ -72,6 +72,16 @@ export function MapView() {
   return <div ref={el} class="map" role="application" aria-label="Vice City transit map" />;
 }
 
+/** 24 x 24 symbols for the map's small features */
+const FEATURE_PATHS = {
+  // a round-topped tree on a trunk
+  park: 'M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 9 18h2v3h2v-3h2a4 4 0 0 0 1.6-8A5 5 0 0 0 12 3z',
+  // an anchor
+  marina: 'M12 2a2.5 2.5 0 0 0-1 4.8V9H8v2h3v8.9A7 7 0 0 1 5.1 14H7l-3-4-3 4h2.1A9 9 0 0 0 12 22a9 9 0 0 0 8.9-8H23l-3-4-3 4h1.9A7 7 0 0 1 13 19.9V11h3V9h-3V6.8A2.5 2.5 0 0 0 12 2zm0 1.6a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8z',
+  // a lifeguard hut on stilts
+  lifeguard: 'M5 9l7-5 7 5v1H5zM7 11h10v4H7zM8 16h2l-1.5 6h-2zM14 16h2l1.5 6h-2z',
+};
+
 class MapController {
   map: L.Map;
   lineLayers = new Map<string, { casing: L.Polyline; stroke: L.Polyline; line: Line }>();
@@ -80,7 +90,7 @@ class MapController {
   /** station markers in drawing priority: interchanges first */
   stations: { marker: L.Marker; lines: number; rank: number }[] = [];
   /** district label markers; busier districts claim their spot first */
-  labels: { marker: L.Marker; island: boolean; stops: number }[] = [];
+  labels: { marker: L.Marker; kind: 'district' | 'island' | 'water' | 'road'; stops: number }[] = [];
   declutterFrame = 0;
   /** option bubbles, leg chips and A/B pins: drawn on top, never hidden, names keep off them */
   tripMarkers: L.Marker[] = [];
@@ -91,17 +101,21 @@ class MapController {
   poiLayer = L.layerGroup();
   pois: { marker: L.Marker; place: Place; closed: boolean }[] = [];
   labelLayer = L.layerGroup();
+  /** parks, marinas and lifeguard towers */
+  featureLayer = L.layerGroup();
   itinLayer = L.layerGroup();
   pinLayer = L.layerGroup();
   focusLayer = L.layerGroup();
   unsub: () => void;
   last: Partial<UiState> = {};
+  /** the map container's size, kept by the resize observer */
+  size: { w: number; h: number } | null = null;
   /** the water polygons, which take the holiday pattern */
   water: L.Polygon[] = [];
   /** the ground under the game style's texture */
   land: L.Polygon | null = null;
-  /** lighter bands along the inside of the coast */
-  shallows: L.Polygon[] = [];
+  /** lighter bands along the inside of the coast, and the surf */
+  shallows: L.Path[] = [];
   /** set once the rider pans, zooms or taps the map */
   userMoved = false;
   lastFit: 'initial' | 'selection' = 'initial';
@@ -145,7 +159,8 @@ class MapController {
     this.drawPlaces();
     this.drawPois();
     this.drawLabels();
-    [this.stopLayer, this.stationLayer, this.poiLayer, this.placeLayer, this.labelLayer, this.itinLayer, this.pinLayer, this.focusLayer].forEach((g) => g.addTo(map));
+    this.drawFeatures();
+    [this.featureLayer, this.stopLayer, this.stationLayer, this.poiLayer, this.placeLayer, this.labelLayer, this.itinLayer, this.pinLayer, this.focusLayer].forEach((g) => g.addTo(map));
     this.fitInitial();
 
     map.on('zoomend', () => this.onZoom());
@@ -175,6 +190,7 @@ class MapController {
     let settleUntil = 0;
     let settleTimer = 0;
     const ro = new ResizeObserver((entries) => {
+      for (const e of entries) if (e.target === host) this.size = { w: e.contentRect.width, h: e.contentRect.height };
       if (!this.hasSize()) return;
       const moved = this.userMoved && this.viewValid();
       if (!entries.some((e) => e.target === host)) {
@@ -209,9 +225,17 @@ class MapController {
     this.map.remove();
   }
 
+  /**
+   * The map has room to draw in. The size comes from the resize observer, so
+   * asking costs nothing: reading clientWidth here forced a layout on every
+   * zoom and pan step.
+   */
   hasSize(): boolean {
-    const c = this.map.getContainer();
-    return c.clientWidth > 0 && c.clientHeight > 0;
+    if (!this.size) {
+      const c = this.map.getContainer();
+      this.size = { w: c.clientWidth, h: c.clientHeight };
+    }
+    return this.size.w > 0 && this.size.h > 0;
   }
 
   viewValid(): boolean {
@@ -298,17 +322,22 @@ class MapController {
     const [[x0, y0], [x1, y1]] = net.bounds;
     const m = 600;
     this.land = L.polygon([ll([x0 - m, y0 - m]), ll([x1 + m, y0 - m]), ll([x1 + m, y1 + m]), ll([x0 - m, y1 + m])], { pane: 'water', className: 'm-land', stroke: false, interactive: false }).addTo(this.map);
-    // The shore: a wide stroke on each water shape, half of it covered by the water drawn next, leaves a beach band on land.
-    for (const r of rings) L.polygon(r, { pane: 'water', className: 'm-shore', fill: false, interactive: false }).addTo(this.map);
+    // Coast lines run only where water meets land (build-data), never along seams between water shapes.
+    const coast = net.basemap.coast.map((c) => c.map(ll));
+    const line = (pts: L.LatLngExpression[], className: string) => L.polyline(pts, { pane: 'water', className, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(this.map);
+    // The shore and the ocean beaches: wide strokes on the coast, half of each covered by the water drawn next.
+    for (const c of coast) line(c, 'm-shore');
+    for (const b of net.basemap.beaches) line(b.path.map(ll), 'm-beach');
     // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
     for (const r of rings) this.water.push(L.polygon(r, { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map));
-    // Shallows: lighter bands along the inside of the coast (clipped to the water), then a fine shoreline.
-    for (const cls of ['m-shallow m-shallow-0', 'm-shallow m-shallow-1', 'm-shallow m-shallow-2', 'm-coastline']) {
-      for (const r of rings) {
-        const band = L.polygon(r, { pane: 'water', className: cls, fill: false, interactive: false }).addTo(this.map);
-        if (cls !== 'm-coastline') this.shallows.push(band);
-      }
+    // Deeper water farther from land, in two bands (even-odd rings per band)
+    for (const d of net.basemap.depth) {
+      if (d.rings.length) L.polygon(d.rings.map((r) => r.map(ll)), { pane: 'water', className: `m-deep m-deep-${d.level}`, stroke: false, interactive: false }).addTo(this.map);
     }
+    // Shallows: lighter bands along the inside of the coast (clipped to the water), the surf off the beaches, then a fine shoreline.
+    for (const cls of ['m-shallow m-shallow-0', 'm-shallow m-shallow-1', 'm-shallow m-shallow-2']) for (const c of coast) this.shallows.push(line(c, cls));
+    for (const b of net.basemap.beaches) this.shallows.push(line(b.surf.map(ll), 'm-surf'));
+    for (const c of coast) line(c, 'm-coastline');
     // Leaflet adds layers once the map has a view: set up the patterns and clips after that
     this.map.whenReady(() => this.addBaseDefs());
     for (const a of net.basemap.areas) {
@@ -440,8 +469,38 @@ class MapController {
       const icon = L.divIcon({ className: `m-label${d.island ? ' m-label-island' : ''}`, html: `<span>${escapeHtml(d.label || d.name)}</span>`, iconSize: [0, 0] });
       const marker = L.marker(ll(d.at), { icon, pane: 'labels', interactive: false, keyboard: false });
       this.labelLayer.addLayer(marker);
-      this.labels.push({ marker, island: !!d.island, stops: stopsIn.get(d.id) || 0 });
+      this.labels.push({ marker, kind: d.island ? 'island' : 'district', stops: stopsIn.get(d.id) || 0 });
     }
+    // open water names (gtadb.org community map)
+    for (const w of net.basemap.waterNames) {
+      const icon = L.divIcon({ className: `m-label m-label-water m-label-${w.kind}`, html: `<span>${escapeHtml(w.name)}</span>`, iconSize: [0, 0] });
+      const marker = L.marker(ll(w.at), { icon, pane: 'labels', interactive: false, keyboard: false });
+      this.labelLayer.addLayer(marker);
+      this.labels.push({ marker, kind: 'water', stops: 0 });
+    }
+    // road and bridge names, set along the road
+    for (const r of net.basemap.names) {
+      const icon = L.divIcon({ className: `m-label m-label-road m-label-${r.kind}`, html: `<span>${escapeHtml(r.name)}</span>`, iconSize: [0, 0] });
+      const marker = L.marker(ll(r.at), { icon, pane: 'labels', interactive: false, keyboard: false });
+      this.labelLayer.addLayer(marker);
+      // CSSOM, not a style attribute: the CSP allows this
+      marker.on('add', () => marker.getElement()?.querySelector('span')?.style.setProperty('--angle', `${r.angle}deg`));
+      this.labels.push({ marker, kind: 'road', stops: 0 });
+    }
+  }
+
+  /** Parks, marinas and lifeguard towers: small symbols, shown when zoomed in. */
+  drawFeatures() {
+    const glyph = (kind: string, d: string, title: string, name?: string) =>
+      L.divIcon({
+        className: `m-feature-wrap m-feature-${kind}`,
+        html: `<span class="m-feature" title="${escapeHtml(title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></span>${name ? `<span class="m-feature-name">${escapeHtml(name)}</span>` : ''}`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+    for (const p of net.basemap.parks) this.featureLayer.addLayer(L.marker(ll(p.at), { icon: glyph('park', FEATURE_PATHS.park, p.name, p.name === 'Park' ? undefined : p.name), pane: 'labels', interactive: false, keyboard: false }));
+    for (const m of net.basemap.marinas) this.featureLayer.addLayer(L.marker(ll(m.at), { icon: glyph('marina', FEATURE_PATHS.marina, m.name, m.name === 'Marina' ? undefined : m.name), pane: 'labels', interactive: false, keyboard: false }));
+    for (const t of net.basemap.lifeguards) this.featureLayer.addLayer(L.marker(ll(t), { icon: glyph('lifeguard', FEATURE_PATHS.lifeguard, 'Lifeguard tower'), pane: 'labels', interactive: false, keyboard: false }));
   }
 
   /**
@@ -485,9 +544,11 @@ class MapController {
       // labels are sized by CSS, so measure them; one layout pass for all
       const origin = this.map.getContainer().getBoundingClientRect();
       const layerOrigin = this.map.containerPointToLayerPoint([0, 0]);
-      const labels = [...this.labels].sort((a, b) => Number(a.island) - Number(b.island) || b.stops - a.stops);
+      // districts first, busiest first; then islands, open water, and road names last
+      const rank = { district: 0, island: 1, water: 2, road: 3 } as const;
+      const labels = [...this.labels].sort((a, b) => rank[a.kind] - rank[b.kind] || b.stops - a.stops);
       const rects = labels.map(({ marker }) => marker.getElement()?.querySelector('span')?.getBoundingClientRect());
-      labels.forEach(({ marker }, i) => {
+      labels.forEach(({ marker, kind }, i) => {
         const el = marker.getElement();
         const span = el?.querySelector('span');
         const r = rects[i];
@@ -500,7 +561,8 @@ class MapController {
         // try the name on its spot, then just above, below, right and left of
         // it, then the corners, then a line further up or down
         const w = r.width, h = r.height, sx = w / 2 + 10, sy = h + 2;
-        const spots: [number, number][] = [[0, 0], [0, -sy], [0, sy], [sx, 0], [-sx, 0], [sx, -sy], [-sx, -sy], [sx, sy], [-sx, sy], [0, -2 * sy], [0, 2 * sy]];
+        // a road name stays on its road: it shows where it is, or not at all
+        const spots: [number, number][] = kind === 'road' ? [[0, 0]] : [[0, 0], [0, -sy], [0, sy], [sx, 0], [-sx, 0], [sx, -sy], [-sx, -sy], [sx, sy], [-sx, sy], [0, -2 * sy], [0, 2 * sy]];
         const spot = spots.find(([dx, dy]) => {
           const box = { l: base.l + dx, t: base.t + dy, r: base.r + dx, b: base.b + dy };
           return !placed.some((o) => overlap(box, o) > 0);
@@ -562,6 +624,7 @@ class MapController {
     host.classList.toggle('m-show-places', z >= 1);
     host.classList.toggle('m-show-pois', z >= 1.25 && ui.get().showPois);
     host.classList.toggle('m-show-place-names', z >= 2);
+    host.classList.toggle('m-show-features', z >= 1.5);
     host.style.setProperty('--station-scale', String(Math.max(0.6, Math.min(1, 0.85 + z * 0.15))));
     this.declutter();
   }

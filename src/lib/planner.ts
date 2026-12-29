@@ -51,6 +51,16 @@ interface Walk {
   route?: () => Pt[];
 }
 
+/** A grid search's results, over a window of the walk grid. */
+interface GridSearch {
+  gs: Float64Array;
+  from: Int32Array;
+  x0: number;
+  y0: number;
+  ww: number;
+  wh: number;
+}
+
 interface Profile {
   label: string;
   walkWeight: number;
@@ -160,8 +170,10 @@ export class Planner {
   /**
    * Shortest walks over the grid from one point, out to maxM: A* toward a
    * single target when one is given, otherwise a flood to everywhere in reach.
+   * It works in a window around the start just big enough for the budget, so
+   * a short walk costs a few thousand cells, not the whole map.
    */
-  private gridSearch(a: Pt, maxM: number, target?: Pt): { gs: Float64Array; from: Int32Array } | null {
+  private gridSearch(a: Pt, maxM: number, target?: Pt): GridSearch | null {
     const g = this.net.walkGrid;
     const W = g.w, H = g.h;
     const s = this.dryCellNear(a);
@@ -170,47 +182,64 @@ export class Planner {
     if (target && t < 0) return null;
     // budget in cells of walking, so a hopeless search stops early
     const maxCells = maxM / WALK_DETOUR / this.net.scaleMetersPerUnit / g.cell;
+    // no walk within budget gets further than this from the start, in either axis
+    const R = Math.ceil(maxCells) + 1;
+    const sx = s % W, sy = Math.floor(s / W);
+    const x0 = Math.max(0, sx - R), y0 = Math.max(0, sy - R);
+    const ww = Math.min(W - 1, sx + R) - x0 + 1, wh = Math.min(H - 1, sy + R) - y0 + 1;
+    const at = (x: number, y: number) => (y - y0) * ww + (x - x0);
     const tx = t % W, ty = Math.floor(t / W);
-    const h = (k: number) => {
+    const h = (x: number, y: number) => {
       if (t < 0) return 0;
-      const dx = Math.abs((k % W) - tx), dy = Math.abs(Math.floor(k / W) - ty);
+      const dx = Math.abs(x - tx), dy = Math.abs(y - ty);
       return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
     };
-    const gs = new Float64Array(W * H).fill(Infinity);
-    const from = new Int32Array(W * H).fill(-1);
+    const gs = new Float64Array(ww * wh).fill(Infinity);
+    const from = new Int32Array(ww * wh).fill(-1);
     const heap = new MinHeap();
-    gs[s] = 0;
-    heap.push(s, h(s));
+    gs[at(sx, sy)] = 0;
+    heap.push(at(sx, sy), h(sx, sy));
+    const tw = t < 0 ? -1 : tx >= x0 && tx < x0 + ww && ty >= y0 && ty < y0 + wh ? at(tx, ty) : -2;
+    if (tw === -2) return { gs, from, x0, y0, ww, wh };
     while (heap.size) {
       const [u, f] = heap.pop()!;
-      if (f > gs[u] + h(u) + 1e-9) continue;
-      if (u === t) break;
-      const ux = u % W, uy = Math.floor(u / W);
+      const ux = (u % ww) + x0, uy = Math.floor(u / ww) + y0;
+      if (f > gs[u] + h(ux, uy) + 1e-9) continue;
+      if (u === tw) break;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
         const x = ux + dx, y = uy + dy;
-        if (x < 0 || y < 0 || x >= W || y >= H) continue;
-        const v = y * W + x;
-        if (!this.walkCells[v]) continue;
+        if (x < x0 || y < y0 || x >= x0 + ww || y >= y0 + wh) continue;
+        if (!this.walkCells[y * W + x]) continue;
         // no cutting a corner between two wet cells
         if (dx && dy && !this.walkCells[uy * W + x] && !this.walkCells[y * W + ux]) continue;
+        const v = at(x, y);
         const ng = gs[u] + (dx && dy ? Math.SQRT2 : 1);
-        if (ng >= gs[v] || ng + h(v) > maxCells) continue;
+        if (ng >= gs[v] || ng + h(x, y) > maxCells) continue;
         gs[v] = ng;
         from[v] = u;
-        heap.push(v, ng + h(v));
+        heap.push(v, ng + h(x, y));
       }
     }
-    return { gs, from };
+    return { gs, from, x0, y0, ww, wh };
+  }
+
+  /** Walking cost in cells from the search's start to a grid cell, or Infinity. */
+  private gridCost(search: GridSearch, k: number): number {
+    const W = this.net.walkGrid.w;
+    const x = (k % W) - search.x0, y = Math.floor(k / W) - search.y0;
+    if (x < 0 || y < 0 || x >= search.ww || y >= search.wh) return Infinity;
+    return search.gs[y * search.ww + x];
   }
 
   /** The walk from a to b found by a grid search from a, straightened where the ground allows. */
-  private gridPath(search: { gs: Float64Array; from: Int32Array }, a: Pt, b: Pt): { path: Pt[]; meters: number } | null {
+  private gridPath(search: GridSearch, a: Pt, b: Pt): { path: Pt[]; meters: number } | null {
     const g = this.net.walkGrid;
     const t = this.dryCellNear(b);
-    if (t < 0 || !isFinite(search.gs[t])) return null;
+    if (t < 0 || !isFinite(this.gridCost(search, t))) return null;
     const cells: Pt[] = [];
-    for (let k = t; k !== -1; k = search.from[k]) cells.push([((k % g.w) + 0.5) * g.cell, (Math.floor(k / g.w) + 0.5) * g.cell]);
+    const tw = (Math.floor(t / g.w) - search.y0) * search.ww + ((t % g.w) - search.x0);
+    for (let k = tw; k !== -1; k = search.from[k]) cells.push([((k % search.ww) + search.x0 + 0.5) * g.cell, (Math.floor(k / search.ww) + search.y0 + 0.5) * g.cell]);
     cells.reverse();
     const raw: Pt[] = [a, ...cells, b];
     // from each kept point, go as far along as a dry straight line reaches
@@ -362,7 +391,7 @@ export class Planner {
     if (ep.stopId) return [{ id: ep.stopId, m: 0 }, ...(this.walkNeighbors.get(ep.stopId) || [])];
     if (!ep.pos) return [];
     const p = ep.pos;
-    let flood: { gs: Float64Array; from: Int32Array } | null | undefined;
+    let flood: GridSearch | null | undefined;
     const all: Walk[] = [];
     for (const s of this.net.stops) {
       if (!s.pos) continue;
@@ -376,9 +405,10 @@ export class Planner {
       // one flood from the endpoint serves every stop around the water
       if (flood === undefined) flood = this.gridSearch(p, maxWalkM);
       const t = flood ? this.dryCellNear(to) : -1;
-      if (!flood || t < 0 || !isFinite(flood.gs[t])) continue;
+      const cost = flood && t >= 0 ? this.gridCost(flood, t) : Infinity;
+      if (!flood || !isFinite(cost)) continue;
       const f = flood;
-      const m = f.gs[t] * this.net.walkGrid.cell * this.net.scaleMetersPerUnit * WALK_DETOUR;
+      const m = cost * this.net.walkGrid.cell * this.net.scaleMetersPerUnit * WALK_DETOUR;
       let cached: Pt[] | undefined;
       all.push({ id: s.id, m, route: () => (cached ??= this.gridPath(f, p, to)?.path ?? [p, to]) });
     }

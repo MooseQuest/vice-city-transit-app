@@ -37,6 +37,13 @@ added. The control points in `data/pois/control-points.json` also use
 positions from those datasets. If you reuse these files, credit both
 sources as well as VCT.
 
+`data/pois/features.json` (the names of Catalan Bay and the Atlantic Ocean,
+parks, marinas, bridge names and lifeguard towers on the map) is adapted
+from the GTA VI Landmarks Data in the same way: only names and positions
+are kept, positions are transformed onto the poster, marinas are moved to
+the water's edge, bridge names are set on the road that crosses there,
+and lifeguard towers onto the nearest ocean beach.
+
 ## What this covers and what it does not
 
 - Covered: route geometry hand-traced for this project, stop placement,

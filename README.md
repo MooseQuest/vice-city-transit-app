@@ -47,6 +47,8 @@ app, as a reference guide: it cannot see your game or your position.
 | Central Line, Mule City Line, Mule Airport Line, ferry, Amloco, State Loop, Keys Loop | Community reports | Station names reported; positions and order reconstructed |
 | Frequencies | Estimates | Unknown until riders report ETAs |
 | 260 in-game places (shops, garages, safehouses, banks, races and more) | Open GTA 6 Map and gtadb.org community maps, CC BY 4.0, fitted onto the poster | Within a block or two; chapter unlocks from community guides |
+| Bay and ocean names, parks, marinas, bridge names, lifeguard towers | gtadb.org community map, CC BY 4.0, fitted onto the poster | Within a block or two |
+| Ocean beaches, deeper water, coastline | Worked out from the traced coastline | Follows the poster |
 
 See [DATA.md](DATA.md) for every source, the scale calibration and how to
 correct things.
@@ -65,6 +67,7 @@ npm run pdfs         # PDF line maps into public/maps/ (needs Playwright Chromiu
 npm run social       # icons, share card and campaign graphics
 npm run test:e2e     # browser smoke test against a built preview
 npm run pois         # re-import in-game places (downloads the pinned datasets)
+npm run features     # re-import map features: bay names, parks, marinas, bridges
 ```
 
 Project layout:
@@ -74,6 +77,7 @@ data/                 editable sources: bus routes, rail/ferry/regional lines, d
 scripts/build-data.mjs  places stops, shares transfers, names stops -> src/generated/network.json
 src/lib/planner.ts    headway-based multimodal router (Dijkstra over stop/ride graph)
 scripts/import-pois.mjs  imports in-game places from the community maps -> data/pois/pois.json
+scripts/import-features.mjs  imports bay names, parks, marinas, bridges -> data/pois/features.json
 src/map/MapView.tsx   Leaflet map with a flat coordinate system (1 unit = ~7 m)
 src/ui/               Preact views
 src/shared/           geometry and poster SVG renderer shared by the app and scripts

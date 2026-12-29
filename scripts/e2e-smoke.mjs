@@ -30,7 +30,8 @@ const server = await preview({ root, preview: { port: 4180, strictPort: true, he
 const base = 'http://localhost:4180';
 const engines = { chromium, webkit, firefox };
 const engineName = process.env.VCT_BROWSER || 'chromium';
-const browser = await engines[engineName].launch();
+// VCT_BROWSER_PATH runs a browser installed elsewhere (a machine with a different Playwright build)
+const browser = await engines[engineName].launch(process.env.VCT_BROWSER_PATH ? { executablePath: process.env.VCT_BROWSER_PATH } : {});
 const shotDir = join(root, 'test-results');
 mkdirSync(shotDir, { recursive: true });
 console.log(`browser: ${engineName} ${browser.version()}`);
@@ -301,6 +302,13 @@ await check('coast detail in every style, and the game map style', desktop, asyn
         clipped: n('path.m-shallow[clip-path="url(#m-water-clip)"]'),
         clipUses: n('clipPath#m-water-clip use'),
         coastline: n('path.m-coastline'),
+        beaches: n('path.m-beach'),
+        surf: n('path.m-surf'),
+        surfClipped: n('path.m-surf[clip-path="url(#m-water-clip)"]'),
+        deep: n('path.m-deep'),
+        waterNames: [...document.querySelectorAll('.m-label-water span')].map((e) => e.textContent),
+        roadNames: n('.m-label-road'),
+        features: n('.m-feature-wrap'),
         landShown: land ? getComputedStyle(land).display !== 'none' : false,
         landFill: land ? getComputedStyle(land).fill : '',
         terrain: n('pattern#m-terrain circle'),
@@ -310,7 +318,10 @@ await check('coast detail in every style, and the game map style', desktop, asyn
   await p.goto(base + '/#/settings');
   await p.waitForSelector('path.m-water');
   let b = await base_();
-  if (!b.water || b.shore !== b.water || b.coastline !== b.water || b.shallows !== b.water * 3 || b.clipped !== b.shallows || b.clipUses !== b.water) throw new Error(`coast layers missing: ${JSON.stringify(b)}`);
+  // the shore, shallows and shoreline follow the coast lines (where water meets land), the surf follows the beaches
+  if (!b.water || !b.shore || b.coastline !== b.shore || b.shallows !== b.shore * 3 || b.clipped !== b.shallows || b.clipUses !== b.water) throw new Error(`coast layers missing: ${JSON.stringify(b)}`);
+  if (!b.beaches || b.surf !== b.beaches || b.surfClipped !== b.surf || !b.deep) throw new Error(`beaches or depth missing: ${JSON.stringify(b)}`);
+  if (!b.waterNames.includes('Catalan Bay') || !b.waterNames.includes('Atlantic Ocean') || b.roadNames < 10 || b.features < 20) throw new Error(`map names or features missing: ${JSON.stringify(b)}`);
   if (b.landShown) throw new Error('the game texture shows outside the game style');
   await p.click('.style-grid [role=radio]:has-text("Game map")');
   await p.waitForSelector('.map[data-style="game"]');
