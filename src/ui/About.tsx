@@ -30,7 +30,7 @@ export function About() {
       </p>
       <h3>Map data credits</h3>
       <p class="fineprint">
-        In-game place locations: Map data from{' '}
+        In-game place locations, and the bay names, parks, marinas, bridge names and lifeguard towers on the map: Map data from{' '}
         <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noopener noreferrer">
           Open GTA 6 Map
         </a>{' '}

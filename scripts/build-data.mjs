@@ -12,7 +12,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cumulative, project, pointAt, dist, intersections } from '../src/shared/geo.js';
+import { cumulative, project, pointAt, dist, intersections, offsetPolyline } from '../src/shared/geo.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -40,6 +40,7 @@ const places = read('data/places.json').places;
 const pois = read('data/pois/pois.json').pois;
 const water = [...read('data/basemap.water.json').water, ...(read('data/basemap.extra.json').waterExtensions || []).map((w) => ({ outer: w.outer, holes: [] }))];
 const extra = read('data/basemap.extra.json');
+const features = read('data/pois/features.json');
 
 /** @type {Map<string, any>} */
 const stops = new Map();
@@ -378,6 +379,242 @@ const edgeWater = [
 ].map((outer) => ({ outer, holes: [] }));
 const basemapWater = [...water, ...edgeWater];
 
+// --------------------------------------------------------- depth and beaches
+// Both come from the coastline alone. Depth: water farther from land is drawn
+// a shade deeper, in two bands traced around a distance-from-land field.
+// Beaches: the stretches of coast that face the open Atlantic, with nothing
+// but water between them and the map's eastern edge.
+const DC = 3; // cell size, poster units
+const dw = Math.ceil(840 / DC), dh = Math.ceil(1020 / DC);
+const wetAll = (p) => basemapWater.some((w) => inRing(p, w.outer) && !w.holes.some((h) => inRing(p, h)));
+const depthField = new Float32Array(dw * dh).fill(1e9);
+for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) if (!wetAll([(x + 0.5) * DC, (y + 0.5) * DC])) depthField[y * dw + x] = 0;
+{
+  const pass = (ys, xs, nb) => {
+    for (const y of ys) for (const x of xs) {
+      const i = y * dw + x;
+      for (const [dx, dy, c] of nb) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < dw && ny < dh) depthField[i] = Math.min(depthField[i], depthField[ny * dw + nx] + c);
+      }
+    }
+  };
+  const ys = [...Array(dh).keys()], xs = [...Array(dw).keys()];
+  pass(ys, xs, [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2]]);
+  pass([...ys].reverse(), [...xs].reverse(), [[1, 0, 1], [0, 1, 1], [1, 1, Math.SQRT2], [-1, 1, Math.SQRT2]]);
+}
+
+/** Closed outlines of where `field` is at least `level` (marching squares), in poster units. */
+function contours(field, w, h, cell, level) {
+  // One cell past the edge, water carries on deep and land stays land; one
+  // more out, everything is shallow. So an outline that reaches the map's edge
+  // closes just outside it, and never wraps round the land.
+  const v = (x, y) => {
+    if (x >= 0 && y >= 0 && x < w && y < h) return field[y * w + x];
+    if (x < -1 || y < -1 || x > w || y > h) return 0;
+    const cx = Math.min(w - 1, Math.max(0, x)), cy = Math.min(h - 1, Math.max(0, y));
+    return field[cy * w + cx] === 0 ? 0 : 1e9;
+  };
+  const pt = (x, y) => [(x + 0.5) * cell, (y + 0.5) * cell];
+  const lerp = (a, b, va, vb) => { const t = (level - va) / (vb - va); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  const segs = [];
+  for (let y = -2; y <= h; y++) for (let x = -2; x <= w; x++) {
+    const a = v(x, y), b = v(x + 1, y), c = v(x + 1, y + 1), d = v(x, y + 1);
+    const idx = (a >= level ? 8 : 0) | (b >= level ? 4 : 0) | (c >= level ? 2 : 0) | (d >= level ? 1 : 0);
+    if (idx === 0 || idx === 15) continue;
+    const top = () => lerp(pt(x, y), pt(x + 1, y), a, b);
+    const right = () => lerp(pt(x + 1, y), pt(x + 1, y + 1), b, c);
+    const bottom = () => lerp(pt(x, y + 1), pt(x + 1, y + 1), d, c);
+    const left = () => lerp(pt(x, y), pt(x, y + 1), a, d);
+    const centerHigh = (a + b + c + d) / 4 >= level;
+    const table = {
+      1: [[left, bottom]], 2: [[bottom, right]], 3: [[left, right]], 4: [[top, right]],
+      5: centerHigh ? [[left, top], [bottom, right]] : [[left, bottom], [top, right]],
+      6: [[top, bottom]], 7: [[left, top]], 8: [[left, top]], 9: [[top, bottom]],
+      10: centerHigh ? [[top, right], [left, bottom]] : [[top, left], [bottom, right]],
+      11: [[top, right]], 12: [[left, right]], 13: [[bottom, right]], 14: [[left, bottom]],
+    };
+    for (const [p, q] of table[idx]) segs.push([p(), q()]);
+  }
+  // stitch segments that share ends into rings
+  const key = (p) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`;
+  const ends = new Map();
+  segs.forEach((sg, i) => { for (const e of [0, 1]) { const k = key(sg[e]); (ends.get(k) ?? ends.set(k, []).get(k)).push(i); } });
+  const used = new Uint8Array(segs.length);
+  const rings = [];
+  for (let i = 0; i < segs.length; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const ring = [segs[i][0], segs[i][1]];
+    for (;;) {
+      const next = (ends.get(key(ring[ring.length - 1])) || []).find((j) => !used[j]);
+      if (next == null) break;
+      used[next] = 1;
+      const sg = segs[next];
+      ring.push(key(sg[0]) === key(ring[ring.length - 1]) ? sg[1] : sg[0]);
+    }
+    // only closed outlines: an open one would be filled across whatever lies between its ends
+    if (ring.length >= 8 && key(ring[0]) === key(ring[ring.length - 1])) rings.push(ring);
+    else if (ring.length >= 8) throw new Error(`depth outline at level ${level} does not close (${ring.length} points from ${ring[0]})`);
+  }
+  return rings;
+}
+/** Douglas-Peucker, then two rounds of Chaikin corner cutting, for soft outlines. */
+function smoothRing(ring, tol = 1.2) {
+  const dp = (pts) => {
+    if (pts.length < 3) return pts;
+    const [a, b] = [pts[0], pts[pts.length - 1]];
+    let far = 0, idx = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const dd = Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / len;
+      if (dd > far) { far = dd; idx = i; }
+    }
+    return far > tol ? [...dp(pts.slice(0, idx + 1)).slice(0, -1), ...dp(pts.slice(idx))] : [a, b];
+  };
+  // a closed ring has the same first and last point, which Douglas-Peucker would read as a
+  // line of no length: split it at the point farthest from the start and simplify each half
+  const pts = ring.slice(0, -1);
+  let fi = 0, fd = 0;
+  pts.forEach((p, i) => { const d = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]); if (d > fd) { fd = d; fi = i; } });
+  let r = [...dp(pts.slice(0, fi + 1)).slice(0, -1), ...dp([...pts.slice(fi), pts[0]])];
+  for (let k = 0; k < 2; k++) {
+    const out = [];
+    for (let i = 0; i < r.length - 1; i++) {
+      const [p, q] = [r[i], r[i + 1]];
+      out.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25], [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
+    }
+    out.push(out[0]);
+    r = out;
+  }
+  return r.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+}
+// band 1 from about 170 m out, band 2 from about 450 m (cells are 3 units of 7 m)
+// Where a band reaches the map's edge, carry it out as far as the sea itself goes past the frame.
+const pastEdge = ([x, y]) => [x > 840 ? 840 + FAR + 110 : x < 0 ? -FAR : x, y > 1020 ? 1020 + FAR : y < 0 ? -FAR : y];
+const depth = [8, 21].map((level, i) => ({ level: i + 1, rings: contours(depthField, dw, dh, DC, level).map((r) => smoothRing(r).map(pastEdge)) }));
+
+const rd = ([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+const onMap = ([x, y]) => x >= 0 && y >= 0 && x <= 840 && y <= 1020;
+/**
+ * Where water meets land: the edges of the water shapes with dry land on the
+ * other side. Seams between two water shapes (the open-sea extensions, the
+ * strips past the poster's frame) are left out, so nothing draws a shoreline
+ * out at sea.
+ */
+const coast = [];
+for (const w of basemapWater) {
+  const inThis = (p) => inRing(p, w.outer) && !w.holes.some((h) => inRing(p, h));
+  for (const ring of [w.outer, ...w.holes]) {
+    const runs = [];
+    let run = [];
+    let firstCoast = false, lastCoast = false;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const len = dist(a, b);
+      let isCoast = false;
+      if (len > 1e-6) {
+        const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+        const p1 = [m[0] + n[0] * 1.2, m[1] + n[1] * 1.2], p2 = [m[0] - n[0] * 1.2, m[1] - n[1] * 1.2];
+        const other = inThis(p1) ? p2 : p1;
+        isCoast = onMap(other) && !wetAll(other);
+      }
+      if (i === 0) firstCoast = isCoast;
+      if (i === ring.length - 1) lastCoast = isCoast;
+      if (isCoast) {
+        if (!run.length) run.push(a);
+        run.push(b);
+      } else if (run.length) {
+        runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length) runs.push(run);
+    // a run that goes round past the ring's first vertex is one stretch of coast
+    if (runs.length > 1 && firstCoast && lastCoast) runs[0] = [...runs.pop(), ...runs[0].slice(1)];
+    for (const r of runs) if (r.length >= 2) coast.push(r.map(rd));
+  }
+}
+
+/** Coast that faces the open ocean: a straight look east from just offshore meets no land. */
+const beaches = [];
+for (const line of coast) {
+  let run = [];
+  const flush = () => {
+    const len = run.reduce((a, p, i) => (i ? a + dist(run[i - 1], p) : 0), 0);
+    if (run.length >= 2 && len >= 25) {
+      // the surf breaks a little way out: offset the line toward the water
+      const [a, b] = [run[0], run[1]];
+      const l = dist(a, b) || 1;
+      const n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const side = wetAll([m[0] + n[0] * 2, m[1] + n[1] * 2]) ? 1 : -1;
+      beaches.push({ path: run.map(rd), surf: offsetPolyline(run, 3.5 * side).map(rd) });
+    }
+    run = [];
+  };
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1];
+    const len = dist(a, b);
+    if (len < 0.5) continue;
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+    if (!wetAll([m[0] + n[0] * 1.5, m[1] + n[1] * 1.5])) n = [-n[0], -n[1]];
+    // three parallel looks east, so a narrow gap between two shores does not count as open sea
+    let open = n[0] > 0.25;
+    for (const dy of [-3, 0, 3]) for (let x = m[0] + n[0] * 3; open && x < 840; x += 1.5) if (!wetAll([x, m[1] + n[1] * 3 + dy])) open = false;
+    if (open) {
+      if (!run.length) run.push(a);
+      run.push(b);
+    } else flush();
+  }
+  flush();
+}
+
+// ------------------------------------------------------------ names on roads
+/** A point and direction along a path, for a label set along it. */
+function along(path, at) {
+  const cum = cumulative(path);
+  const d = Math.max(0, Math.min(cum[cum.length - 1], at));
+  let i = 1;
+  while (i < path.length - 1 && cum[i] < d) i++;
+  const [a, b] = [path[i - 1], path[i]];
+  let angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  if (angle > 90) angle -= 180;
+  if (angle < -90) angle += 180;
+  return { at: pointAt(path, cum, d).map((v) => Math.round(v * 10) / 10), angle: Math.round(angle) };
+}
+const roadNames = extra.roads.filter((r) => r.name).map((r) => ({ name: r.name, kind: r.kind, ...along(r.path, cumulative(r.path).at(-1) / 2) }));
+// named bridges from the community map: set each on the road or bus route that crosses there
+const crossings = [...extra.roads.map((r) => r.path), ...busLines.map((l) => l.path)];
+for (const b of features.bridges) {
+  if (roadNames.some((r) => r.name === b.name)) continue;
+  let best = null;
+  for (const path of crossings) {
+    const cum = cumulative(path);
+    const pr = project(path, cum, b.at);
+    if (pr.dist <= 15 && (!best || pr.dist < best.dist)) best = { dist: pr.dist, path, d: pr.d };
+  }
+  if (best) roadNames.push({ name: b.name, kind: 'bridge', ...along(best.path, best.d) });
+}
+// Lifeguard towers stand on the beach: the community map's spots are a block or so inland,
+// so each moves onto the nearest ocean beach, just above the waterline; any with none close by are left out.
+const lifeguards = [];
+for (const t of features.lifeguards) {
+  let best = null;
+  for (const { path: bp } of beaches) {
+    const pr = project(bp, cumulative(bp), t);
+    if (pr.dist <= 25 && (!best || pr.dist < best.dist)) best = pr;
+  }
+  if (!best) continue;
+  const p = best.point, d = dist(t, p) || 1;
+  lifeguards.push(rd([p[0] + ((t[0] - p[0]) / d) * 1, p[1] + ((t[1] - p[1]) / d) * 1]));
+}
+const nearBeach = lifeguards.length;
+console.log(`basemap: ${coast.length} stretches of coast, ${depth.map((d) => `${d.rings.length} depth-${d.level} outlines`).join(', ')}, ${beaches.length} ocean beaches (${nearBeach} of ${features.lifeguards.length} lifeguard towers by one), ${roadNames.length} road and bridge names`);
+
 // ------------------------------------------------------------------ output
 const placesOut = [
   ...places.map((p) => ({ ...p, district: p.district || nearestDistrict(p.at).id })),
@@ -394,7 +631,20 @@ const network = {
   stops: [...stops.values()],
   districts,
   places: placesOut,
-  basemap: { water: basemapWater, roads: extra.roads, areas: extra.areas },
+  basemap: {
+    water: basemapWater,
+    roads: extra.roads,
+    areas: extra.areas,
+    coast,
+    depth,
+    beaches,
+    names: roadNames,
+    // from the gtadb.org community map (scripts/import-features.mjs)
+    waterNames: features.water.map(({ name, kind, at }) => ({ name, kind, at })),
+    parks: features.parks.map(({ name, at }) => ({ name, at })),
+    marinas: features.marinas.map(({ name, at }) => ({ name, at })),
+    lifeguards,
+  },
   walkGrid: { cell: GRID, w: gw, h: gh, rows: walkRle },
 };
 const outDir = join(root, 'src/generated');

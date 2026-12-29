@@ -212,7 +212,7 @@ const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const r1 = (v) => Math.round(v * 10) / 10;
 
-async function loadSource(src, from) {
+export async function loadSource(src, from) {
   let buf;
   if (from) buf = readFileSync(join(from, src.file));
   else {

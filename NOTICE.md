@@ -46,7 +46,8 @@ in [DATA.md](DATA.md#sources).
 
 ## Third-party data
 
-In-game place locations are adapted from:
+In-game place locations, and the bay and ocean names, parks, marinas,
+bridge names and lifeguard towers on the map, are adapted from:
 
 - Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0 -
   https://github.com/fbritoferreira/gta6

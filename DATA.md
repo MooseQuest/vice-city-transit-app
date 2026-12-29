@@ -155,6 +155,35 @@ its name, category, position, chapter or edition, with a reason), then
 garage, the GTA+ membership garage, a rooftop pickup listed as golf, and
 the seven courses inside the Griffin Shooting Range.
 
+## Map features
+
+The map carries more than the poster drew. Some of it comes from the
+gtadb.org landmarks (CC BY 4.0), imported by `scripts/import-features.mjs`
+(`npm run features`) into `data/pois/features.json` with the same fitted
+transform as the in-game places:
+
+- the names of **Catalan Bay** (placed in the open water among the points
+  gtadb gives for it) and the **Atlantic Ocean** (east of the beaches);
+- **parks** that gtadb names, on land;
+- **marinas**, moved to the water's edge;
+- **bridge names**, each set along the road or bus route that crosses there;
+- **lifeguard towers**, moved onto the nearest ocean beach.
+
+Rivers, canals and lakes that gtadb lists are left out, because the poster
+draws no water there and a name on dry land would mislead. So are names
+gtadb marks as unsure ("Shoreline Park?").
+
+The rest is worked out from the coastline in `scripts/build-data.mjs`:
+
+- the **coast** is where a water shape meets land, so no shoreline is drawn
+  along a seam between two water shapes (a gap at the poster's eastern
+  frame, now filled, used to show as a pale line out at sea);
+- **deeper water** is drawn in two bands, from about 170 m and about 450 m
+  off the coast;
+- **ocean beaches** are the stretches of coast with nothing but water
+  between them and the map's eastern edge, with a surf line a little way
+  out. All thirteen lifeguard towers fall along them.
+
 ## Sources
 
 Data imported under CC BY 4.0 (see [In-game places](#in-game-places)

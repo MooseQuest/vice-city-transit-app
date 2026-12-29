@@ -3,7 +3,35 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [1.2.2] - 2026-12-27
+## [1.3.0] - 2026-12-29
+
+### Added
+- A richer map, in every style:
+  - Ocean beaches along the Atlantic shore (Ocean Beach, Washington
+    Beach, Dalton Island, the Keys), with a surf line just offshore and
+    the lifeguard towers on them.
+  - Deeper water drawn in two bands farther from the coast.
+  - Names for Catalan Bay and the Atlantic Ocean, and for bridges,
+    causeways and highways along their roads.
+  - Park and marina symbols, named when zoomed in.
+  Bay, park, marina, bridge and lifeguard data comes from the gtadb.org
+  community map (CC BY 4.0, credited in About, LICENSE-DATA.md and
+  NOTICE.md); beaches and depth are worked out from the coastline. The
+  in-game poster style stays flat.
+- `npm run features` re-imports those features from the pinned dataset.
+
+### Fixed
+- A pale line out at sea east of the beaches: the traced water stopped at
+  the poster's frame, a little short of the open sea beyond it. The gap
+  is filled, and shorelines are drawn only where water meets land.
+
+### Changed
+- Faster start: walks between stops are routed in a small window around
+  each stop instead of over the whole map, so the planner is ready in a
+  third of the time (about 0.3 s sooner on a slow phone), with the same
+  trips. The map no longer re-measures its size on every zoom step.
+- The e2e smoke test can run a browser from `VCT_BROWSER_PATH`.
+
 
 ### Fixed
 - Multimodal trips: changing between modes at a station may take a walk
