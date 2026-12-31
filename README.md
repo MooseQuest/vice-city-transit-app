@@ -47,7 +47,7 @@ app, as a reference guide: it cannot see your game or your position.
 | What | Source | Confidence |
 |---|---|---|
 | 11 Metro Bus routes (1050, 1024, 1032, 1029, 69, 420, 1071, 1618, A55, LC, N02) | Hand-traced from the in-game "Vice-Dale County Transit System" poster | Route shapes good; scale checked against game-world coordinates |
-| 296 stops | Placed along routes at poster timepoints, crossings and ~230 m spacing | Positions approximate; most names are placeholders ("Balsero - C") until confirmed |
+| 301 stops | Placed along routes at poster timepoints, crossings and ~230 m spacing | Positions approximate; most names are placeholders ("Balsero - C") until confirmed |
 | Central Line, Mule City Line, Mule Airport Line, ferry, Amloco, State Loop, Keys Loop | Community reports | Station names reported; positions and order reconstructed |
 | Frequencies | Estimates | Unknown until riders report ETAs |
 | The map: land, water, beaches, green and built-up land, roads | Traced from the official Leonida map (Rockstar Games) | Shapes close; side streets have gaps where labels were printed |

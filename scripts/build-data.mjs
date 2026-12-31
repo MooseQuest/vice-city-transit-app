@@ -470,8 +470,11 @@ const isLandExact = (p) => official.land.some((poly, i) => {
   const [x0, y0, x1, y1] = landBoxes[i];
   return p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 && inRing(p, poly.outer) && !poly.holes.some((h) => inRing(p, h));
 });
-/** The nearest walkable spot (or, with `landOnly`, land) on a piece of some size, within `within` units, or null. */
-function ashore(p, within, landOnly = false) {
+/**
+ * The nearest walkable spot (or, with `landOnly`, land) on a piece of some size, within `within`
+ * units, or null; never within 2 units of a point in `avoid` (another stop already there).
+ */
+function ashore(p, within, landOnly = false, avoid = []) {
   const cx = Math.floor((p[0] - gx0) / GRID), cy = Math.floor((p[1] - gy0) / GRID);
   const ok = (x, y) => x >= 0 && y >= 0 && x < gw && y < gh && (landOnly ? landCells : walkCells)[y * gw + x] === 1 && pieceSize[pieceOf[y * gw + x]] >= MIN_PIECE;
   // on land: the middle of its cell, which is land for sure (a point near the edge of a cell can be just off the shore)
@@ -481,7 +484,7 @@ function ashore(p, within, landOnly = false) {
   for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
     if (!ok(x, y)) continue;
     const q = [gx0 + (x + 0.5) * GRID, gy0 + (y + 0.5) * GRID];
-    if (dist(p, q) < bd) { bd = dist(p, q); best = q; }
+    if (dist(p, q) < bd && !avoid.some((a) => dist(a, q) < 2)) { bd = dist(p, q); best = q; }
   }
   return best && rd(best);
 }
@@ -670,12 +673,15 @@ function along(path, at) {
   return { at: pointAt(path, cum, d).map((v) => Math.round(v * 10) / 10), angle: Math.round(angle) };
 }
 const roadNames = extra.roads.filter((r) => r.name).map((r) => ({ name: r.name, kind: r.kind, ...along(r.path, cumulative(r.path).at(-1) / 2) }));
-// named bridges from the community map: set each on the road or bus route that crosses there
-const crossings = [...extra.roads.map((r) => r.path), ...busLines.map((l) => l.path)];
+// named bridges from the community map: set each on the road or bus route that crosses there,
+// or on the official map's main road or highway there (the bridge itself)
+const crossings = [...extra.roads.map((r) => r.path), ...busLines.map((l) => l.path), ...official.roads.highway, ...official.roads.major];
 for (const b of features.bridges) {
   if (roadNames.some((r) => r.name === b.name)) continue;
   let best = null;
   for (const path of crossings) {
+    const [x0, y0, x1, y1] = bbox([path]);
+    if (b.at[0] < x0 - 15 || b.at[0] > x1 + 15 || b.at[1] < y0 - 15 || b.at[1] > y1 + 15) continue;
     const cum = cumulative(path);
     const pr = project(path, cum, b.at);
     if (pr.dist <= 15 && (!best || pr.dist < best.dist)) best = { dist: pr.dist, path, d: pr.d };
@@ -797,7 +803,9 @@ function nearestWalkableFrom(p, from, radius, landOnly = false) {
 let movedAshore = 0;
 for (const s of stops.values()) {
   if (!s.pos) continue;
-  const q = ashore(s.pos, s.offmap ? 45 : 25);
+  // two stops that both start out on the water must not come ashore on the same spot
+  const others = [...stops.values()].filter((o) => o !== s && o.pos).map((o) => o.pos);
+  const q = ashore(s.pos, s.offmap ? 45 : 25, false, others);
   if (q && q !== s.pos) { s.pos = [round(q[0]), round(q[1])]; movedAshore++; }
 }
 // towns join the districts after the stops are named, so no Vice City stop is renamed after one

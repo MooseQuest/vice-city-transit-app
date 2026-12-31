@@ -151,56 +151,56 @@
   {
    "id": "gtadb-l326",
    "name": "Brian's Boat Works & Marina",
-   "at": [89.1, 1409.2],
+   "at": [88.5, 1408.5],
    "src": "gtadb",
    "srcId": "L326"
   },
   {
    "id": "gtadb-l1149",
    "name": "Marina",
-   "at": [438.5, 370.4],
+   "at": [439.5, 370.5],
    "src": "gtadb",
    "srcId": "L1149"
   },
   {
    "id": "gtadb-l1285",
    "name": "Marina",
-   "at": [601.8, 779.8],
+   "at": [601.5, 778.5],
    "src": "gtadb",
    "srcId": "L1285"
   },
   {
    "id": "gtadb-l1782",
    "name": "Marina",
-   "at": [-205.6, 371.4],
+   "at": [-205.5, 370.5],
    "src": "gtadb",
    "srcId": "L1782"
   },
   {
    "id": "gtadb-l2525",
    "name": "Marina",
-   "at": [335.1, 874],
+   "at": [334.5, 874.5],
    "src": "gtadb",
    "srcId": "L2525"
   },
   {
    "id": "gtadb-l2884",
    "name": "Marina",
-   "at": [-509, 1515.4],
+   "at": [-508.5, 1516.5],
    "src": "gtadb",
    "srcId": "L2884"
   },
   {
    "id": "gtadb-l2995",
    "name": "Marina",
-   "at": [621.8, 248.5],
+   "at": [622.5, 247.5],
    "src": "gtadb",
    "srcId": "L2995"
   },
   {
    "id": "gtadb-l333",
    "name": "Marina",
-   "at": [-33.9, 1528.5],
+   "at": [-34.5, 1528.5],
    "src": "gtadb",
    "srcId": "L333"
   },
@@ -214,7 +214,7 @@
   {
    "id": "gtadb-l120",
    "name": "Vice Beach Marina",
-   "at": [694.4, 530.5],
+   "at": [694.5, 529.5],
    "src": "gtadb",
    "srcId": "L120"
   },
