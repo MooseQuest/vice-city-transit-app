@@ -1,0 +1,2 @@
+# For scripts/build-official-tiles.py (Rockstar's map as tiles for the Official map style).
+pillow==13.0.0

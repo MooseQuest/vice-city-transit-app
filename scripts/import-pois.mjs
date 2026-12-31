@@ -7,15 +7,16 @@
 //   node scripts/import-pois.mjs --from <dir>    use local copies instead
 //                                                (<dir>/landmarks.json, <dir>/locations.json)
 //
-// The datasets use game-world metres. A thin-plate spline fitted to the
-// control points in data/pois/control-points.json maps them onto the poster
-// map. Points that land in the water are moved to the nearest walkable spot
-// close by, or dropped. Hand corrections live in data/pois/overrides.json.
+// The datasets use game-world metres, fitted onto the official Leonida map
+// (scripts/official.mjs). Points that land in the water are moved to the
+// nearest walkable spot close by, or dropped. Hand corrections live in
+// data/pois/overrides.json (positions there are map units).
 // Only names, positions and types are taken: no descriptions are copied.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gameToMap, posterToMap } from './official.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -141,100 +142,6 @@ export function chapterFromNote(note) {
   return m ? Number(m[1]) : null;
 }
 
-// ------------------------------------------------------------ thin-plate spline
-const U = (r) => (r > 0 ? r * r * Math.log(r) : 0);
-
-function solve(A, B) {
-  // Gaussian elimination with partial pivoting; A is n x n, B is n x k (both modified)
-  const n = A.length;
-  for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-    [A[c], A[p]] = [A[p], A[c]];
-    [B[c], B[p]] = [B[p], B[c]];
-    for (let r = c + 1; r < n; r++) {
-      const f = A[r][c] / A[c][c];
-      if (!f) continue;
-      for (let k = c; k < n; k++) A[r][k] -= f * A[c][k];
-      for (let k = 0; k < B[r].length; k++) B[r][k] -= f * B[c][k];
-    }
-  }
-  const X = B.map((row) => row.map(() => 0));
-  for (let r = n - 1; r >= 0; r--) {
-    for (let k = 0; k < B[r].length; k++) {
-      let s = B[r][k];
-      for (let j = r + 1; j < n; j++) s -= A[r][j] * X[j][k];
-      X[r][k] = s / A[r][r];
-    }
-  }
-  return X;
-}
-
-/** Fits a smoothing thin-plate spline from game metres to poster units. */
-export function fitTransform(cp) {
-  const S = cp.unit;
-  const pts = cp.rows.map((r) => [r[1] / S, r[2] / S]);
-  const n = pts.length;
-  const A = Array.from({ length: n + 3 }, () => new Array(n + 3).fill(0));
-  const B = Array.from({ length: n + 3 }, () => [0, 0]);
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) A[i][j] = U(Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]));
-    A[i][i] += cp.lambda / cp.weights[cp.rows[i][5]];
-    A[i][n] = A[n][i] = 1;
-    A[i][n + 1] = A[n + 1][i] = pts[i][0];
-    A[i][n + 2] = A[n + 2][i] = pts[i][1];
-    B[i] = [cp.rows[i][3], cp.rows[i][4]];
-  }
-  const W = solve(A, B);
-  return (gx, gy) => {
-    const x = gx / S, y = gy / S;
-    let px = W[n][0] + W[n + 1][0] * x + W[n + 2][0] * y;
-    let py = W[n][1] + W[n + 1][1] * x + W[n + 2][1] * y;
-    for (let i = 0; i < n; i++) {
-      const u = U(Math.hypot(x - pts[i][0], y - pts[i][1]));
-      px += W[i][0] * u;
-      py += W[i][1] * u;
-    }
-    return [px, py];
-  };
-}
-
-/**
- * Game metres to poster units across all of Leonida. Inside the poster the
- * spline above is used unchanged. Beyond it the spline, which bends to the
- * poster's schematic drawing, would run wild far from its control points, so
- * it hands over to a least-squares affine fit across a band of `band` units.
- */
-export function fitStatewide(cp, bounds = [[0, 0], [840, 1020]], band = 150) {
-  const tps = fitTransform(cp);
-  // affine least squares: [px, py] = [a0 gx + a1 gy + a2, b0 gx + b1 gy + b2]
-  const N = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-  const R = [[0, 0], [0, 0], [0, 0]];
-  for (const r of cp.rows) {
-    const v = [r[1], r[2], 1];
-    for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 3; j++) N[i][j] += v[i] * v[j];
-      R[i][0] += v[i] * r[3];
-      R[i][1] += v[i] * r[4];
-    }
-  }
-  const X = solve(N, R);
-  const affine = (gx, gy) => [X[0][0] * gx + X[1][0] * gy + X[2][0], X[0][1] * gx + X[1][1] * gy + X[2][1]];
-  const [[x0, y0], [x1, y1]] = bounds;
-  const outside = ([x, y]) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
-  const fn = (gx, gy) => {
-    const t = tps(gx, gy);
-    const d = outside(t);
-    if (d === 0) return t;
-    const w = Math.min(1, d / band);
-    const a = affine(gx, gy);
-    return [t[0] * (1 - w) + a[0] * w, t[1] * (1 - w) + a[1] * w];
-  };
-  fn.affine = affine;
-  fn.tps = tps;
-  return fn;
-}
-
 // ------------------------------------------------------------------ helpers
 export const norm = (s) =>
   String(s || '')
@@ -248,6 +155,8 @@ const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const r1 = (v) => Math.round(v * 10) / 10;
 
+// ------------------------------------------------------------------ sources
+/** A pinned dataset: downloaded, or read from `from`, and checked against its SHA-256. */
 export async function loadSource(src, from) {
   let buf;
   if (from) buf = readFileSync(join(from, src.file));
@@ -273,16 +182,40 @@ function walkMask(net) {
       v ^= 1;
     }
   });
-  const ok = (cx, cy) => cx >= 0 && cy >= 0 && cx < g.w && cy < g.h && cells[cy * g.w + cx] === 1;
+  // Walkable ground in pieces: an islet or a strip of pier the trace leaves on its own is no
+  // place to put a shop, so a point snaps to ground that is part of somewhere bigger.
+  const comp = new Int32Array(g.w * g.h).fill(-1);
+  const size = [];
+  for (let i = 0; i < cells.length; i++) {
+    if (!cells[i] || comp[i] >= 0) continue;
+    const id = size.length;
+    let n = 0;
+    const stack = [i];
+    comp[i] = id;
+    while (stack.length) {
+      const k = stack.pop();
+      n++;
+      const x = k % g.w, y = (k - x) / g.w;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= g.w || ny >= g.h) continue;
+        const j = ny * g.w + nx;
+        if (cells[j] && comp[j] < 0) { comp[j] = id; stack.push(j); }
+      }
+    }
+    size.push(n);
+  }
+  const MIN_CELLS = 600; // about 0.2 km2
+  const ok = (cx, cy) => cx >= 0 && cy >= 0 && cx < g.w && cy < g.h && cells[cy * g.w + cx] === 1 && size[comp[cy * g.w + cx]] >= MIN_CELLS;
   /** Moves a point onto land within `maxUnits`, or returns null. */
   return (p, maxUnits) => {
-    const cx = Math.floor(p[0] / g.cell), cy = Math.floor(p[1] / g.cell);
+    const cx = Math.floor((p[0] - g.x0) / g.cell), cy = Math.floor((p[1] - g.y0) / g.cell);
     if (ok(cx, cy)) return p;
     const R = Math.ceil(maxUnits / g.cell);
     let best = null, bd = Infinity;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
       if (!ok(cx + dx, cy + dy)) continue;
-      const q = [(cx + dx + 0.5) * g.cell, (cy + dy + 0.5) * g.cell];
+      const q = [g.x0 + (cx + dx + 0.5) * g.cell, g.y0 + (cy + dy + 0.5) * g.cell];
       const dd = d2(p, q);
       if (dd < bd && dd <= maxUnits) { bd = dd; best = q; }
     }
@@ -295,28 +228,25 @@ async function main() {
   const fromIdx = process.argv.indexOf('--from');
   const from = fromIdx > 0 ? process.argv[fromIdx + 1] : null;
   const [ogm, gtadb] = await Promise.all([loadSource(SOURCES.ogm, from), loadSource(SOURCES.gtadb, from)]);
-  const cp = read('data/pois/control-points.json');
   const overrides = read('data/pois/overrides.json');
   const net = read('src/generated/network.json');
-  const curated = read('data/places.json').places;
-  // the poster's spline inside it, an affine fit across the rest of Leonida (fitStatewide)
-  const toPoster = fitStatewide(cp);
+  // the hand-curated places are traced on the poster: fitted onto the official map like the rest of it
+  const toMap = posterToMap(read('data/pois/control-points.json'));
+  const curated = read('data/places.json').places.map((c) => ({ ...c, at: toMap(c.at) }));
   const onLand = walkMask(net);
   const [[bx0, by0], [bx1, by1]] = net.bounds;
-  // how far the state reaches (scripts/import-region.mjs); places past the poster are kept within it
-  const [[rx0, ry0], [rx1, ry1]] = read('data/region/region.json').bounds;
-  const SNAP = 12; // poster units, about 85 m
+  // how far the state reaches: the map's pan area
+  const [[rx0, ry0], [rx1, ry1]] = net.region.bounds;
+  const SNAP = 12; // map units, about 80 m
+  const SNAP_FAR = 35;
   const stats = { ogm: 0, gtadb: 0, water: 0, outside: 0, region: 0, dupes: 0, curated: 0, hidden: 0 };
 
   const place = (gx, gy) => {
-    const p = toPoster(gx, gy);
-    if (p[0] < bx0 || p[1] < by0 || p[0] > bx1 || p[1] > by1) {
-      // beyond the traced poster there is no coastline to snap to: keep the place where it is, inside the state
-      if (p[0] < rx0 || p[1] < ry0 || p[0] > rx1 || p[1] > ry1) { stats.outside++; return null; }
-      stats.region++;
-      return p;
-    }
-    const q = onLand(p, SNAP);
+    const p = gameToMap(gx, gy);
+    if (p[0] < rx0 || p[1] < ry0 || p[0] > rx1 || p[1] > ry1) { stats.outside++; return null; }
+    if (p[0] < bx0 || p[1] < by0 || p[0] > bx1 || p[1] > by1) stats.region++;
+    // a little farther for the few the first look misses (out on the edges of the state the fit is loosest)
+    const q = onLand(p, SNAP) || onLand(p, SNAP_FAR);
     if (!q) stats.water++;
     return q;
   };
@@ -434,7 +364,7 @@ async function main() {
 
   const file = {
     _comment:
-      'Generated by scripts/import-pois.mjs from the sources below. Do not edit by hand: put corrections in data/pois/overrides.json and run npm run pois. Positions are game coordinates fitted onto the poster map, so they can be off by a block. chapter is the earliest story chapter the place is useful in; until is the last one (safehouses).',
+      'Generated by scripts/import-pois.mjs from the sources below. Do not edit by hand: put corrections in data/pois/overrides.json and run npm run pois. Positions are game coordinates fitted onto the official Leonida map (map units, scripts/official.mjs), so they can be off by a block. chapter is the earliest story chapter the place is useful in; until is the last one (safehouses).',
     sources: Object.fromEntries(Object.entries(SOURCES).map(([k, s]) => [k, { name: s.name, by: s.by, site: s.site, commit: s.commit, license: s.license, attribution: s.attribution }])),
     pois: out,
   };
@@ -443,7 +373,7 @@ async function main() {
   const byCat = {};
   for (const p of out) byCat[p.category] = (byCat[p.category] || 0) + 1;
   console.log(`pois.json: ${out.length} POIs (${stats.ogm} from Open GTA 6 Map, ${stats.gtadb} from gtadb)`);
-  console.log(`  ${stats.region} placed across Leonida beyond the poster; dropped: ${stats.outside} outside the state, ${stats.water} in the water, ${stats.dupes} duplicates, ${stats.curated} already curated, ${stats.hidden} hidden by overrides`);
+  console.log(`  ${stats.region} placed across Leonida beyond Vice City; dropped: ${stats.outside} outside the state, ${stats.water} in the water, ${stats.dupes} duplicates, ${stats.curated} already curated, ${stats.hidden} hidden by overrides`);
   console.log('  ' + Object.entries(byCat).map(([k, v]) => `${k} ${v}`).join(', '));
 }
 

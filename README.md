@@ -24,9 +24,13 @@ app, as a reference guide: it cannot see your game or your position.
   the planner uses it.
 - **Lines and stops**: strip maps for every line in both directions,
   transfers, departures and nearby places.
-- **Map styles**: standard (Google Maps-like), in-game poster, night, and
-  game map (our own take on a video game pause map: textured ground, sandy
-  coasts, deep water). Every style draws shallows along the coast.
+- **All of Leonida**, traced from the official map Rockstar Games released:
+  the coast and islands, lakes, beaches, countryside and built-up land, and
+  every road, interstates to side streets. The bus routes follow its streets.
+- **Map styles**: standard (Google Maps-like), in-game poster, night, game
+  map (our own take on a video game pause map: textured ground, sandy
+  coasts, deep water), and the official map itself, as Rockstar released it,
+  with the lines, stops and places on top.
   On holidays the water and the top bar dress up (snowflakes in December,
   hearts on Valentine's Day, bats at Halloween and so on); add
   `?holiday=halloween` to the address to preview a theme, or `?holiday=none`
@@ -43,13 +47,14 @@ app, as a reference guide: it cannot see your game or your position.
 | What | Source | Confidence |
 |---|---|---|
 | 11 Metro Bus routes (1050, 1024, 1032, 1029, 69, 420, 1071, 1618, A55, LC, N02) | Hand-traced from the in-game "Vice-Dale County Transit System" poster | Route shapes good; scale checked against game-world coordinates |
-| 284 stops | Placed along routes at poster timepoints, crossings and ~210 m spacing | Positions approximate; most names are placeholders ("Balsero - C") until confirmed |
+| 296 stops | Placed along routes at poster timepoints, crossings and ~230 m spacing | Positions approximate; most names are placeholders ("Balsero - C") until confirmed |
 | Central Line, Mule City Line, Mule Airport Line, ferry, Amloco, State Loop, Keys Loop | Community reports | Station names reported; positions and order reconstructed |
 | Frequencies | Estimates | Unknown until riders report ETAs |
-| 260 in-game places (shops, garages, safehouses, banks, races and more) | Open GTA 6 Map and gtadb.org community maps, CC BY 4.0, fitted onto the poster | Within a block or two; chapter unlocks from community guides |
-| Bay and ocean names, parks, marinas, bridge names, lifeguard towers | gtadb.org community map, CC BY 4.0, fitted onto the poster | Within a block or two |
-| Leonida beyond the poster: 17 towns, regional stations and stops, counties, lakes, mountains, rivers, keys, and 207 more in-game places | Open GTA 6 Map and gtadb.org, CC BY 4.0 | Positions within a block or two; no coastline outside Vice City yet |
-| Ocean beaches, deeper water, coastline | Worked out from the traced coastline | Follows the poster |
+| The map: land, water, beaches, green and built-up land, roads | Traced from the official Leonida map (Rockstar Games) | Shapes close; side streets have gaps where labels were printed |
+| 452 in-game places (shops, garages, safehouses, banks, races and more) across Leonida | Open GTA 6 Map and gtadb.org community maps, CC BY 4.0, fitted onto the official map | Within a block or two; chapter unlocks from community guides |
+| Bay and ocean names, parks, marinas, bridge names, lifeguard towers | gtadb.org community map, CC BY 4.0, fitted onto the official map | Within a block or two |
+| 17 towns, regional stations and stops, counties, lakes, mountains, rivers, keys | Open GTA 6 Map and gtadb.org, CC BY 4.0 | Positions within a block or two |
+| Deeper water, surf | Worked out from the traced coastline | Follows the official map |
 
 See [DATA.md](DATA.md) for every source, the scale calibration and how to
 correct things.
@@ -72,16 +77,34 @@ npm run features     # re-import map features: bay names, parks, marinas, bridge
 npm run region       # re-import Leonida: regional stops, towns, counties, natural features
 ```
 
+Two Python scripts work from Rockstar's official map image (downloaded and
+checked against its SHA-256); the site build needs neither unless you want
+the Official map style locally:
+
+```bash
+pip install -r scripts/requirements-trace.txt
+python3 scripts/trace-official.py           # retrace the map -> data/official/basemap.json
+pip install -r scripts/requirements-tiles.txt
+python3 scripts/build-official-tiles.py     # the Official map style's tiles -> public/tiles/official/
+```
+
 Project layout:
 
 ```
-data/                 editable sources: bus routes, rail/ferry/regional lines, districts, places, basemap
-scripts/build-data.mjs  places stops, shares transfers, names stops -> src/generated/network.json
+data/                 editable sources: bus routes, rail/ferry/regional lines, districts, places
+data/official/        the traced official map (basemap.json) and how everything is fitted onto it (georef.json)
+scripts/build-data.mjs  fits the sources onto the official map, places stops, shares transfers, names stops,
+                      cuts the map into tiles -> src/generated/network.json, public/basemap/
+scripts/official.mjs  game-world and poster positions to map units on the official map
+scripts/roadmatch.mjs  fits the bus routes onto the official map's roads
 src/lib/planner.ts    headway-based multimodal router (Dijkstra over stop/ride graph)
 scripts/import-pois.mjs  imports in-game places from the community maps -> data/pois/pois.json
 scripts/import-features.mjs  imports bay names, parks, marinas, bridges -> data/pois/features.json
-scripts/import-region.mjs  imports Leonida beyond the poster -> data/region/region.json
-src/map/MapView.tsx   Leaflet map with a flat coordinate system (1 unit = ~7 m)
+scripts/import-region.mjs  imports Leonida's towns, stations and names -> data/region/region.json
+scripts/trace-official.py  traces the official map -> data/official/basemap.json
+scripts/build-official-tiles.py  cuts the official map into tiles for its map style
+src/map/MapView.tsx   Leaflet map with a flat coordinate system (1 unit = ~6.4 m)
+src/map/basemap.ts    draws the traced map: a whole-state copy far out, tiles close in
 src/ui/               Preact views
 src/shared/           geometry and poster SVG renderer shared by the app and scripts
 tools/trace/          the image-processing scripts used to trace the poster

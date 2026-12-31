@@ -1,0 +1,7 @@
+# For scripts/trace-official.py (tracing the official map into data/official/).
+# The site build does not need Python.
+numpy==2.5.3
+scipy==1.18.1
+opencv-python-headless==5.1.0.95
+scikit-image==0.26.0
+pillow==13.0.0

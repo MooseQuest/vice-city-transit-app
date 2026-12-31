@@ -9,17 +9,22 @@
 //  - Names unnamed stops "<District> - <Letter>" (flagged as unverified).
 //  - Assigns each line a lateral "slot" so lines sharing a street are drawn as
 //    parallel strands.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cumulative, project, pointAt, dist, intersections, offsetPolyline } from '../src/shared/geo.js';
+import { gameToMap, georef, posterToMap } from './official.mjs';
+import { bbox, clipLine, clipRing, flat, rasterize, simplifyLine, simplifyPolygons } from './basemap.mjs';
+import { matchPath, roadGraph, roadRoute } from './roadmatch.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
 
-// Fitted against game-world coordinates from the community maps (see DATA.md).
-const SCALE_M_PER_UNIT = 7;
-const BUS_SPACING = 30; // ~210 m between ordinary stops
+// Map units in metres, from the fit of game-world coordinates onto the official
+// map (data/official/georef.json, DATA.md).
+const SCALE_M_PER_UNIT = georef.metersPerUnit;
+const BUS_SPACING = 36; // ~230 m between ordinary stops along the roads
 const SHARE_DIST = 4.5; // a stop this close to another route's path is shared
 const MERGE_DIST = 9; // candidate stops closer than this along a route merge
 
@@ -38,11 +43,87 @@ const other = read('data/lines/rail-ferry-regional.json');
 const districts = read('data/districts.json').districts;
 const places = read('data/places.json').places;
 const pois = read('data/pois/pois.json').pois;
-const water = [...read('data/basemap.water.json').water, ...(read('data/basemap.extra.json').waterExtensions || []).map((w) => ({ outer: w.outer, holes: [] }))];
 const extra = read('data/basemap.extra.json');
 const features = read('data/pois/features.json');
 // Leonida beyond the poster (scripts/import-region.mjs): stop positions, towns, counties, natural features
 const region = read('data/region/region.json');
+// The official Leonida map, traced (scripts/trace-official.py): land, water, sand, green, built-up land, roads, rail
+const official = read('data/official/basemap.json');
+
+// ------------------------------------------------ onto the official map
+// Everything is drawn in map units on the official Leonida map (data/official/georef.json).
+// The transit poster's tracing in data/ stays in poster units, so it can be checked against
+// the poster; it is fitted onto the official map here. Paths are filled in every few units
+// first, so a long straight stretch follows the fit's gentle bends.
+const toMap = posterToMap(read('data/pois/control-points.json'));
+const dense = (path, step = 6) => {
+  const out = [];
+  for (let i = 0; i < path.length; i++) {
+    const a = path[i];
+    out.push(a);
+    const b = path[i + 1];
+    if (!b) break;
+    const n = Math.floor(dist(a, b) / step);
+    for (let k = 1; k < n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  }
+  return out;
+};
+const fitPath = (path) => simplifyLine(dense(path).map(toMap), 0.3);
+for (const ns of bus.namedStops) ns.at = toMap(ns.at);
+for (const l of bus.lines) {
+  l.path = fitPath(l.path);
+  if (l.timepoints) l.timepoints = l.timepoints.map(toMap);
+}
+for (const l of other.lines) {
+  l.path = fitPath(l.path);
+  for (const st of l.stations) if (st.at) st.at = toMap(st.at);
+}
+for (const d of districts) d.at = toMap(d.at);
+for (const p of places) p.at = toMap(p.at);
+for (const r of extra.roads) r.path = fitPath(r.path);
+// Bus routes then follow the official map's roads where one runs close to the
+// fitted line (scripts/roadmatch.mjs); elsewhere they keep the fitted line.
+// side streets count double, so routes keep to the main roads as buses do
+const roads = roadGraph([
+  ...official.roads.highway.map((pts) => ({ pts, cost: 1 })),
+  ...official.roads.major.map((pts) => ({ pts, cost: 1 })),
+  ...official.roads.minor.map((pts) => ({ pts, cost: 2 })),
+]);
+const onRoads = [];
+/** Cut the small loops and out-and-back spikes a match can leave where it hops between parallel streets. */
+function untangle(path) {
+  let p = path.slice();
+  for (let pass = 0; pass < 3; pass++) {
+    const out = [];
+    for (let i = 0; i < p.length; i++) {
+      // a loop: the path comes back within 2 units of here after going more than 6 units round, within 60
+      let cut = -1, run = 0;
+      for (let j = i + 1; j < p.length && run < 60; j++) {
+        run += dist(p[j - 1], p[j]);
+        if (run > 6 && dist(p[i], p[j]) < 2) cut = j;
+      }
+      out.push(p[i]);
+      if (cut > 0) i = cut;
+    }
+    // a spike: in and straight back out
+    p = out.filter((q, i) => {
+      if (i === 0 || i === out.length - 1) return true;
+      const a = out[i - 1], b = out[i + 1];
+      const u = [q[0] - a[0], q[1] - a[1]], v = [b[0] - q[0], b[1] - q[1]];
+      const lu = Math.hypot(...u), lv = Math.hypot(...v);
+      return !(lu && lv && (u[0] * v[0] + u[1] * v[1]) / lu / lv < -0.8 && Math.min(lu, lv) < 10);
+    });
+  }
+  return p;
+}
+for (const l of bus.lines) {
+  const m = matchPath(roads, l.path, { turn: 2.5 });
+  l.path = simplifyLine(untangle(m.path), 0.6).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  onRoads.push(`${l.id} ${Math.round(m.share * 100)}%`);
+}
+console.log(`bus routes on the official map's roads: ${onRoads.join(', ')}`);
+// Vice City, as the poster frames it: its corners on the official map
+const viceCity = [[0, 0], [840, 0], [840, 1020], [0, 1020]].map((c) => toMap(dense([c, c])[0]));
 
 /** @type {Map<string, any>} */
 const stops = new Map();
@@ -307,31 +388,24 @@ for (const l of [...drawable].sort((a, b) => conflicts.get(b.id).size - conflict
 for (const l of outLines) l.slot = slots.get(l.id) ?? 0;
 
 // ------------------------------------------------------- walkability grid
-// A coarse raster (GRID units per cell) of where a rider can walk: land, or
-// anywhere close to a road, bridge or bus route (causeways). Train, Metro Mule
-// and regional tracks run on elevated guideways and ferries on water, so they
-// do not count. Stored as run-length encoded rows. Used to keep walking legs
-// off the water.
+// A coarse raster (GRID units per cell) of where a rider can walk, across all
+// of Leonida: land on the official map, or anywhere close to a road, bridge or
+// bus route (causeways). Train, Metro Mule and regional tracks run on elevated
+// guideways and ferries on water, so they do not count. Stored as run-length
+// encoded rows from (x0, y0). Used to keep walking legs off the water.
 const GRID = 3;
-const gw = Math.ceil(840 / GRID), gh = Math.ceil(1020 / GRID);
-function inRing(pt, ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
-    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-const isWater = (pt) => water.some((w) => inRing(pt, w.outer) && !w.holes.some((h) => inRing(pt, h)));
-const walkCells = new Uint8Array(gw * gh);
-for (let gy = 0; gy < gh; gy++) {
-  for (let gx = 0; gx < gw; gx++) {
-    walkCells[gy * gw + gx] = isWater([gx * GRID + GRID / 2, gy * GRID + GRID / 2]) ? 0 : 1;
-  }
-}
+const landBox = bbox(official.land.map((p) => p.outer));
+const MARGIN = 60;
+const gx0 = Math.floor((landBox[0] - MARGIN) / GRID) * GRID, gy0 = Math.floor((landBox[1] - MARGIN) / GRID) * GRID;
+const gw = Math.ceil((landBox[2] + MARGIN - gx0) / GRID), gh = Math.ceil((landBox[3] + MARGIN - gy0) / GRID);
+// how far the map pans: the state and a margin of sea
+const panBounds = [[gx0, gy0], [gx0 + gw * GRID, gy0 + gh * GRID]];
+const landCells = rasterize(official.land, gx0, gy0, GRID, gw, gh, new Uint8Array(gw * gh));
+const walkCells = landCells.slice();
 const corridors = [
   ...outLines.filter((l) => l.mode === 'bus').map((l) => l.path),
   ...extra.roads.map((r) => r.path),
+  ...official.roads.highway, ...official.roads.major, ...official.roads.minor,
 ];
 for (const path of corridors) {
   const cum = cumulative(path);
@@ -339,7 +413,7 @@ for (const path of corridors) {
   for (let d = 0; d <= total; d += 1) {
     const p = pointAt(path, cum, d);
     for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-      const gx = Math.floor(p[0] / GRID) + ox, gy = Math.floor(p[1] / GRID) + oy;
+      const gx = Math.floor((p[0] - gx0) / GRID) + ox, gy = Math.floor((p[1] - gy0) / GRID) + oy;
       if (gx >= 0 && gy >= 0 && gx < gw && gy < gh) walkCells[gy * gw + gx] = 1;
     }
   }
@@ -357,40 +431,73 @@ for (let gy = 0; gy < gh; gy++) {
   // each row starts with a walkable run (possibly 0 long)
   walkRle.push((walkCells[gy * gw] === 1 ? runs : [0, ...runs]).join('.'));
 }
+const cellAt = (cells, [x, y]) => {
+  const gx = Math.floor((x - gx0) / GRID), gy = Math.floor((y - gy0) / GRID);
+  return gx >= 0 && gy >= 0 && gx < gw && gy < gh ? cells[gy * gw + gx] : 0;
+};
+const isLand = (p) => cellAt(landCells, p) === 1;
+const sandCells = rasterize(official.sand, gx0, gy0, GRID, gw, gh, new Uint8Array(gw * gh));
 
-// ------------------------------------------------- water past the poster edges
-// The traced poster stops at its frame, which leaves straight-edged water at
-// the north, west and south-west borders. Carry each stretch of edge water
-// outward so the map reads as continuous when panned.
-function edgeRuns(sample, from, to) {
-  const runs = [];
-  let start = null;
-  for (let v = from; v <= to; v += 1) {
-    const wet = sample(v);
-    if (wet && start == null) start = v;
-    if (!wet && start != null) { runs.push([start, v - 1]); start = null; }
+// Walkable ground comes in pieces: the mainland, the islands, and scraps (a pier, a
+// rock, a stretch of road over the water) that lead nowhere. Places that riders walk
+// to or from stand on a piece of some size.
+const walkableAt = (p) => cellAt(walkCells, p) === 1;
+const pieceOf = new Int32Array(gw * gh).fill(-1);
+const pieceSize = [];
+for (let i = 0; i < walkCells.length; i++) {
+  if (!walkCells[i] || pieceOf[i] >= 0) continue;
+  const id = pieceSize.length;
+  let n = 0;
+  const stack = [i];
+  pieceOf[i] = id;
+  while (stack.length) {
+    const k = stack.pop();
+    n++;
+    const x = k % gw, y = (k - x) / gw;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+      const j = ny * gw + nx;
+      if (walkCells[j] && pieceOf[j] < 0) { pieceOf[j] = id; stack.push(j); }
+    }
   }
-  if (start != null) runs.push([start, to]);
-  return runs.filter(([a, b]) => b - a >= 2);
+  pieceSize.push(n);
 }
-const FAR = 450;
-const edgeWater = [
-  ...edgeRuns((x) => isWater([x, 14]), 0, 840).map(([a, b]) => [[a, -FAR], [b, -FAR], [b, 15], [a, 15]]),
-  ...edgeRuns((y) => isWater([17, y]), 0, 1020).map(([a, b]) => [[-FAR, a], [16, a], [16, b], [-FAR, b]]),
-  ...edgeRuns((x) => isWater([x, 1005]), 0, 470).map(([a, b]) => [[a, 1004], [b, 1004], [b, 1020 + FAR], [a, 1020 + FAR]]),
-].map((outer) => ({ outer, holes: [] }));
-const basemapWater = [...water, ...edgeWater];
+const MIN_PIECE = 600; // cells, about 0.2 km2
+const landBoxes = official.land.map((poly) => bbox([poly.outer]));
+/** Exactly on the official map's land (not just in a land cell). */
+const isLandExact = (p) => official.land.some((poly, i) => {
+  const [x0, y0, x1, y1] = landBoxes[i];
+  return p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 && inRing(p, poly.outer) && !poly.holes.some((h) => inRing(p, h));
+});
+/** The nearest walkable spot (or, with `landOnly`, land) on a piece of some size, within `within` units, or null. */
+function ashore(p, within, landOnly = false) {
+  const cx = Math.floor((p[0] - gx0) / GRID), cy = Math.floor((p[1] - gy0) / GRID);
+  const ok = (x, y) => x >= 0 && y >= 0 && x < gw && y < gh && (landOnly ? landCells : walkCells)[y * gw + x] === 1 && pieceSize[pieceOf[y * gw + x]] >= MIN_PIECE;
+  // on land: the middle of its cell, which is land for sure (a point near the edge of a cell can be just off the shore)
+  if (ok(cx, cy)) return landOnly && !isLandExact(p) ? rd([gx0 + (cx + 0.5) * GRID, gy0 + (cy + 0.5) * GRID]) : p;
+  const R = Math.ceil(within / GRID);
+  let best = null, bd = within;
+  for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
+    if (!ok(x, y)) continue;
+    const q = [gx0 + (x + 0.5) * GRID, gy0 + (y + 0.5) * GRID];
+    if (dist(p, q) < bd) { bd = dist(p, q); best = q; }
+  }
+  return best && rd(best);
+}
+
 
 // --------------------------------------------------------- depth and beaches
-// Both come from the coastline alone. Depth: water farther from land is drawn
-// a shade deeper, in two bands traced around a distance-from-land field.
-// Beaches: the stretches of coast that face the open Atlantic, with nothing
-// but water between them and the map's eastern edge.
-const DC = 3; // cell size, poster units
-const dw = Math.ceil(840 / DC), dh = Math.ceil(1020 / DC);
-const wetAll = (p) => basemapWater.some((w) => inRing(p, w.outer) && !w.holes.some((h) => inRing(p, h)));
+// Depth: water farther from land is drawn a shade deeper, in two bands traced
+// around a distance-from-land field. Beaches: the official map's sand where it
+// meets open water, for the surf line and the lifeguard towers.
+const DC = 4; // cell size, map units
+// well past the pan area, so the deep band does not end in sight
+const DPAD = 640;
+const dx0 = gx0 - DPAD, dy0 = gy0 - DPAD;
+const dw = Math.ceil((gw * GRID + 2 * DPAD) / DC), dh = Math.ceil((gh * GRID + 2 * DPAD) / DC);
 const depthField = new Float32Array(dw * dh).fill(1e9);
-for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) if (!wetAll([(x + 0.5) * DC, (y + 0.5) * DC])) depthField[y * dw + x] = 0;
+for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) if (isLand([dx0 + (x + 0.5) * DC, dy0 + (y + 0.5) * DC])) depthField[y * dw + x] = 0;
 {
   const pass = (ys, xs, nb) => {
     for (const y of ys) for (const x of xs) {
@@ -405,19 +512,28 @@ for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) if (!wetAll([(x + 0.5)
   pass(ys, xs, [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2]]);
   pass([...ys].reverse(), [...xs].reverse(), [[1, 0, 1], [0, 1, 1], [1, 1, Math.SQRT2], [-1, 1, Math.SQRT2]]);
 }
+const depthAt = ([x, y]) => {
+  const cx = Math.floor((x - dx0) / DC), cy = Math.floor((y - dy0) / DC);
+  return cx >= 0 && cy >= 0 && cx < dw && cy < dh ? depthField[cy * dw + cx] : 1e9;
+};
 
-/** Closed outlines of where `field` is at least `level` (marching squares), in poster units. */
-function contours(field, w, h, cell, level) {
+/**
+ * Closed outlines of where `field` is at least `level` (marching squares), in map units from (ox, oy).
+ * With `outsideHigh`, everything past the field counts as high, so the outlines only ring the low
+ * places inside it (and the high region runs on past the field's edge with no outline there).
+ */
+function contours(field, w, h, cell, level, ox = 0, oy = 0, outsideHigh = false) {
   // One cell past the edge, water carries on deep and land stays land; one
   // more out, everything is shallow. So an outline that reaches the map's edge
   // closes just outside it, and never wraps round the land.
   const v = (x, y) => {
     if (x >= 0 && y >= 0 && x < w && y < h) return field[y * w + x];
+    if (outsideHigh) return 1e9;
     if (x < -1 || y < -1 || x > w || y > h) return 0;
     const cx = Math.min(w - 1, Math.max(0, x)), cy = Math.min(h - 1, Math.max(0, y));
     return field[cy * w + cx] === 0 ? 0 : 1e9;
   };
-  const pt = (x, y) => [(x + 0.5) * cell, (y + 0.5) * cell];
+  const pt = (x, y) => [ox + (x + 0.5) * cell, oy + (y + 0.5) * cell];
   const lerp = (a, b, va, vb) => { const t = (level - va) / (vb - va); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
   const segs = [];
   for (let y = -2; y <= h; y++) for (let x = -2; x <= w; x++) {
@@ -462,7 +578,7 @@ function contours(field, w, h, cell, level) {
   return rings;
 }
 /** Douglas-Peucker, then two rounds of Chaikin corner cutting, for soft outlines. */
-function smoothRing(ring, tol = 1.2) {
+function smoothRing(ring, tol = 1.2, rounds = 2) {
   const dp = (pts) => {
     if (pts.length < 3) return pts;
     const [a, b] = [pts[0], pts[pts.length - 1]];
@@ -481,7 +597,7 @@ function smoothRing(ring, tol = 1.2) {
   let fi = 0, fd = 0;
   pts.forEach((p, i) => { const d = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]); if (d > fd) { fd = d; fi = i; } });
   let r = [...dp(pts.slice(0, fi + 1)).slice(0, -1), ...dp([...pts.slice(fi), pts[0]])];
-  for (let k = 0; k < 2; k++) {
+  for (let k = 0; k < rounds; k++) {
     const out = [];
     for (let i = 0; i < r.length - 1; i++) {
       const [p, q] = [r[i], r[i + 1]];
@@ -492,55 +608,21 @@ function smoothRing(ring, tol = 1.2) {
   }
   return r.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
 }
-// band 1 from about 170 m out, band 2 from about 450 m (cells are 3 units of 7 m)
-// a band that reaches the poster's east edge carries on over the open sea east of it (clipped to the traced area later)
-const eastward = ([x, y]) => [x > 840 ? 1400 : x, y];
-const depth = [8, 21].map((level, i) => ({ level: i + 1, rings: contours(depthField, dw, dh, DC, level).map((r) => smoothRing(r).map(eastward)) }));
+// band 1 from about 160 m out, band 2 from about 420 m (cells are 4 units)
+// soft and coarse: a band edge out at sea needs no more than a point every few units
+// Beyond the field it is all deep sea: each band is one shape out to far beyond any view, with
+// holes where the water is shallower (round the land), so no band ends in an edge out at sea.
+const farSea = [[dx0 - 20000, dy0 - 20000], [dx0 + 20000, dy0 - 20000], [dx0 + 20000, dy0 + 20000], [dx0 - 20000, dy0 + 20000]];
+const depth = [6, 16].map((level, i) => ({ level: i + 1, rings: [farSea, ...contours(depthField, dw, dh, DC, level, dx0, dy0, true).map((r) => smoothRing(r, 3.5, 1).map(([x, y]) => [Math.round(x), Math.round(y)]))] }));
 
 const rd = ([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
-const onMap = ([x, y]) => x >= 0 && y >= 0 && x <= 840 && y <= 1020;
-/**
- * Where water meets land: the edges of the water shapes with dry land on the
- * other side. Seams between two water shapes (the open-sea extensions, the
- * strips past the poster's frame) are left out, so nothing draws a shoreline
- * out at sea.
- */
-const coast = [];
-for (const w of basemapWater) {
-  const inThis = (p) => inRing(p, w.outer) && !w.holes.some((h) => inRing(p, h));
-  for (const ring of [w.outer, ...w.holes]) {
-    const runs = [];
-    let run = [];
-    let firstCoast = false, lastCoast = false;
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], b = ring[(i + 1) % ring.length];
-      const len = dist(a, b);
-      let isCoast = false;
-      if (len > 1e-6) {
-        const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
-        const p1 = [m[0] + n[0] * 1.2, m[1] + n[1] * 1.2], p2 = [m[0] - n[0] * 1.2, m[1] - n[1] * 1.2];
-        const other = inThis(p1) ? p2 : p1;
-        isCoast = onMap(other) && !wetAll(other);
-      }
-      if (i === 0) firstCoast = isCoast;
-      if (i === ring.length - 1) lastCoast = isCoast;
-      if (isCoast) {
-        if (!run.length) run.push(a);
-        run.push(b);
-      } else if (run.length) {
-        runs.push(run);
-        run = [];
-      }
-    }
-    if (run.length) runs.push(run);
-    // a run that goes round past the ring's first vertex is one stretch of coast
-    if (runs.length > 1 && firstCoast && lastCoast) runs[0] = [...runs.pop(), ...runs[0].slice(1)];
-    for (const r of runs) if (r.length >= 2) coast.push(r.map(rd));
-  }
-}
+/** Where water meets land: every outline of the official map's land (islands, lakes and all). */
+const coast = official.land.flatMap((p) => [p.outer, ...p.holes]).map((r) => [...r, r[0]]);
 
-/** Coast that faces the open ocean: a straight look east from just offshore meets no land. */
+/**
+ * Ocean beaches: stretches of coast with sand on the land side and open water
+ * off it (well clear of the far shore), for the surf line and lifeguard towers.
+ */
 const beaches = [];
 for (const line of coast) {
   let run = [];
@@ -552,7 +634,7 @@ for (const line of coast) {
       const l = dist(a, b) || 1;
       const n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
       const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const side = wetAll([m[0] + n[0] * 2, m[1] + n[1] * 2]) ? 1 : -1;
+      const side = isLand([m[0] + n[0] * 2, m[1] + n[1] * 2]) ? -1 : 1;
       beaches.push({ path: run.map(rd), surf: offsetPolyline(run, 3.5 * side).map(rd) });
     }
     run = [];
@@ -560,14 +642,13 @@ for (const line of coast) {
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i], b = line[i + 1];
     const len = dist(a, b);
-    if (len < 0.5) continue;
+    if (len < 0.3) continue;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     let n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
-    if (!wetAll([m[0] + n[0] * 1.5, m[1] + n[1] * 1.5])) n = [-n[0], -n[1]];
-    // three parallel looks east, so a narrow gap between two shores does not count as open sea
-    let open = n[0] > 0.25;
-    for (const dy of [-3, 0, 3]) for (let x = m[0] + n[0] * 3; open && x < 840; x += 1.5) if (!wetAll([x, m[1] + n[1] * 3 + dy])) open = false;
-    if (open) {
+    if (isLand([m[0] + n[0] * 2, m[1] + n[1] * 2])) n = [-n[0], -n[1]];
+    const sandy = cellAt(sandCells, [m[0] - n[0] * 2, m[1] - n[1] * 2]) === 1;
+    const open = depthAt([m[0] + n[0] * 30, m[1] + n[1] * 30]) >= 6;
+    if (sandy && open) {
       if (!run.length) run.push(a);
       run.push(b);
     } else flush();
@@ -621,76 +702,226 @@ console.log(`basemap: ${coast.length} stretches of coast, ${depth.map((d) => `${
 // Off-map stops stand where the community maps put their station or stop; the
 // planner keeps their explicit minutes (stopDist stays null), so only walking
 // and drawing use the positions.
+// Each stands on the nearest of the official map's roads within 60 units (the datasets'
+// positions can be a block or two off, and out on the edges of the state the fit is loosest).
+const roadPoints = [...official.roads.highway, ...official.roads.major, ...official.roads.minor];
+function nearestRoad(p, within) {
+  let best = null, bd = within;
+  for (const l of roadPoints) {
+    const [x0, y0, x1, y1] = bbox([l]);
+    if (p[0] < x0 - bd || p[0] > x1 + bd || p[1] < y0 - bd || p[1] > y1 + bd) continue;
+    const pr = project(l, cumulative(l), p);
+    if (pr.dist < bd) { bd = pr.dist; best = pr.point; }
+  }
+  return best && rd(best);
+}
+/** The nearest land within `within` units (a town's middle can be out in a swamp or a bay). */
+function nearestLand(p, within) {
+  if (isLand(p)) return p;
+  let best = null, bd = within;
+  const R = Math.ceil(within / GRID), cx = Math.floor((p[0] - gx0) / GRID), cy = Math.floor((p[1] - gy0) / GRID);
+  for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
+    if (x < 0 || y < 0 || x >= gw || y >= gh || landCells[y * gw + x] !== 1) continue;
+    const q = [gx0 + (x + 0.5) * GRID, gy0 + (y + 0.5) * GRID];
+    if (dist(p, q) < bd) { bd = dist(p, q); best = q; }
+  }
+  return best ? rd(best) : p;
+}
+// districts and the hand-curated places stand on land (a poster label can sit out on the water)
+for (const d of districts) d.at = ashore(d.at, 40, true) || nearestLand(d.at, 40);
+for (const p of places) p.at = ashore(p.at, 60, true) || nearestLand(p.at, 60);
+/** True when a rider can walk from a to b without going more than `radius` units from a. */
+function walkConnected(a, b, radius) {
+  const cx = (q) => Math.floor((q[0] - gx0) / GRID), cy = (q) => Math.floor((q[1] - gy0) / GRID);
+  const sx = cx(a), sy = cy(a), tx = cx(b), ty = cy(b), R = Math.ceil(radius / GRID);
+  if (cellAt(walkCells, a) !== 1 || cellAt(walkCells, b) !== 1) return false;
+  const seen = new Set([sy * gw + sx]);
+  const queue = [[sx, sy]];
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    if (x === tx && y === ty) return true;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (Math.abs(nx - sx) > R || Math.abs(ny - sy) > R || nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+      const k = ny * gw + nx;
+      if (seen.has(k) || walkCells[k] !== 1) continue;
+      seen.add(k);
+      queue.push([nx, ny]);
+    }
+  }
+  return false;
+}
+let snapped = 0;
 for (const s of stops.values()) {
   const r = s.offmap && region.stops[s.id];
   if (!r) continue;
-  s.pos = r.at;
+  // Bus stops on the nearest road a rider can walk to from where the datasets put them (not one
+  // across the harbour); train stations stay where the datasets put them, on land.
+  const start = nearestLand(r.at, 60);
+  const road = s.kind === 'bus' ? nearestRoad(r.at, 60) : null;
+  const on = road && walkConnected(start, road, 80) ? road : null;
+  if (on && dist(on, r.at) > 0.5) snapped++;
+  s.pos = on || start;
   if (r.approx) s.posApprox = true;
 }
+/**
+ * The point nearest `p` that a rider can walk to from `from` (within `radius` units of `from`):
+ * a town's middle out in the water goes to the shore its own stop stands on, not another islet.
+ */
+function nearestWalkableFrom(p, from, radius, landOnly = false) {
+  const cx = (q) => Math.floor((q[0] - gx0) / GRID), cy = (q) => Math.floor((q[1] - gy0) / GRID);
+  const sx = cx(from), sy = cy(from), R = Math.ceil(radius / GRID);
+  if (!walkableAt(from)) return null;
+  const seen = new Set([sy * gw + sx]);
+  const queue = [[sx, sy]];
+  let best = null, bd = Infinity;
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    const q = [gx0 + (x + 0.5) * GRID, gy0 + (y + 0.5) * GRID];
+    const d = dist(q, p);
+    if (d < bd && (!landOnly || landCells[y * gw + x] === 1)) { bd = d; best = q; }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (Math.abs(nx - sx) > R || Math.abs(ny - sy) > R || nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+      const k = ny * gw + nx;
+      if (seen.has(k) || walkCells[k] !== 1) continue;
+      seen.add(k);
+      queue.push([nx, ny]);
+    }
+  }
+  return best && rd(best);
+}
+// On the official map a stop traced on the poster can land a little way out on the water
+// (a ferry pier, a stop by the shore), and a dataset's can land on a scrap of rock: each moves
+// to the nearest walkable spot on a piece of some size, so walks to it do not end in the water.
+let movedAshore = 0;
+for (const s of stops.values()) {
+  if (!s.pos) continue;
+  const q = ashore(s.pos, s.offmap ? 45 : 25);
+  if (q && q !== s.pos) { s.pos = [round(q[0]), round(q[1])]; movedAshore++; }
+}
 // towns join the districts after the stops are named, so no Vice City stop is renamed after one
-const towns = region.towns.map((t) => ({ id: `town-${slug(t.name)}`, name: t.name, at: t.at, town: true, county: t.county }));
+const towns = region.towns.map((t) => {
+  // the middle of town where it is on land; out in the water, the nearest shore its own stop stands on
+  const own = stops.get(`rb-${slug(t.name)}`)?.pos || stops.get(`st-${slug(t.name)}`)?.pos;
+  const at = ashore(t.at, 0, true) || (own && nearestWalkableFrom(t.at, own, 160, true)) || ashore(t.at, 80, true) || nearestLand(t.at, 80);
+  return { id: `town-${slug(t.name)}`, name: t.name, at, town: true, county: t.county };
+});
 const nearestTown = (pos) => towns.reduce((best, t) => (dist(t.at, pos) < dist(best.at, pos) ? t : best), towns[0]);
-const inPoster = ([x, y]) => x >= 0 && y >= 0 && x <= 840 && y <= 1020;
-/** Vice City's districts inside the poster; beyond it, whichever district or town is nearest. */
+function inRing(pt, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** Vice City's districts inside the area the poster shows; beyond it, whichever district or town is nearest. */
 const districtFor = (pos) => {
-  if (inPoster(pos)) return nearestDistrict(pos).id;
+  if (inRing(pos, viceCity)) return nearestDistrict(pos).id;
   const d = nearestDistrict(pos), t = nearestTown(pos);
   return dist(t.at, pos) < dist(d.at, pos) ? t.id : d.id;
 };
 for (const s of stops.values()) if (s.offmap && s.pos) s.district = districtFor(s.pos);
-// Lines that leave the poster: from where the traced path ends, straight through
-// their off-map stations (and back again for a loop). Drawn dashed: the route
-// between towns is not traced.
+// Lines that leave Vice City: from where the traced path ends, through their
+// off-map stations (and back again for a loop): regional buses along the
+// official map's roads where a run of them links two stops, trains and the
+// rest straight. Drawn dashed: nobody has reported the
+// actual route between towns.
+let legsRouted = 0, legsAll = 0;
 for (const l of outLines) {
   const def = other.lines.find((x) => x.id === l.id);
   const off = def?.stations.filter((st) => st.offmap) || [];
   if (!off.length) continue;
   const posOf = (st) => {
     const id = def.mode === 'regional' ? `rb-${slug(st.name)}` : `st-${slug(st.name)}`;
-    return region.stops[id]?.at;
+    return stops.get(id)?.pos;
   };
   const pts = off.map(posOf).filter(Boolean);
   if (pts.length !== off.length) throw new Error(`${l.id}: an off-map station has no position in data/region/region.json`);
   const end = l.path[l.path.length - 1];
-  l.offPath = [end, ...pts, ...(def.loop ? [end] : [])];
+  const stopsOn = [end, ...pts, ...(def.loop ? [end] : [])];
+  // the trace has only fragments of the railway, too few to follow: train legs stay straight
+  const G = l.mode === 'rail' ? null : roads;
+  l.offLegs = stopsOn.slice(1).map((b, i) => {
+    const a = stopsOn[i];
+    legsAll++;
+    const r = G && roadRoute(G, a, b);
+    if (r) legsRouted++;
+    return simplifyLine(r || [a, b], 0.4).map(rd);
+  });
+  l.offPath = l.offLegs.flatMap((leg, i) => (i ? leg.slice(1) : leg));
 }
-console.log(`Leonida: ${[...stops.values()].filter((s) => s.offmap && s.pos).length} off-map stops placed, ${towns.length} towns, ${outLines.filter((l) => l.offPath).length} lines drawn beyond the poster`);
+console.log(`Leonida: ${[...stops.values()].filter((s) => s.offmap && s.pos).length} off-map stops placed (${snapped} bus stops moved onto a road; ${movedAshore} stops moved ashore), ${towns.length} towns, ${outLines.filter((l) => l.offPath).length} lines drawn beyond Vice City (${legsRouted} of ${legsAll} legs along roads)`);
 
-/**
- * Clip a ring to the traced poster (Sutherland-Hodgman against its rectangle).
- * Beyond the poster the map has no coastline, so no water is drawn there:
- * the open-sea strips that carried the water past the frame would show as
- * slabs on the neutral backdrop.
- */
-// the traced area: the poster, and the open Atlantic east of it (Vice Beach faces nothing but sea)
-const TRACED = [[0, 0], [1400, 1020]];
-function clipToPoster(ring) {
-  const [[, ], [tx1]] = TRACED;
-  const edges = [
-    [(p) => p[0] >= 0, (a, b) => [0, a[1] + ((b[1] - a[1]) * (0 - a[0])) / (b[0] - a[0])]],
-    [(p) => p[0] <= tx1, (a, b) => [tx1, a[1] + ((b[1] - a[1]) * (tx1 - a[0])) / (b[0] - a[0])]],
-    [(p) => p[1] >= 0, (a, b) => [a[0] + ((b[0] - a[0]) * (0 - a[1])) / (b[1] - a[1]), 0]],
-    [(p) => p[1] <= 1020, (a, b) => [a[0] + ((b[0] - a[0]) * (1020 - a[1])) / (b[1] - a[1]), 1020]],
-  ];
-  let out = ring;
-  for (const [inside, cut] of edges) {
-    const input = out;
-    out = [];
-    for (let i = 0; i < input.length; i++) {
-      const a = input[i], b = input[(i + 1) % input.length];
-      if (inside(b)) {
-        if (!inside(a)) out.push(cut(a, b));
-        out.push(b);
-      } else if (inside(a)) out.push(cut(a, b));
+// ------------------------------------------------------------ basemap tiles
+// The traced official map is too much to draw (or download) at once. Close in,
+// the map loads square tiles of it as you pan; far out it draws a simplified
+// copy of the whole state. Both are written to public/basemap/ (not committed:
+// every build makes them), named in network.json with a version for caching.
+const TILE = 256;
+const tileDir = join(root, 'public/basemap');
+rmSync(tileDir, { recursive: true, force: true });
+mkdirSync(join(tileDir, 't'), { recursive: true });
+const POLYS = ['land', 'shallow', 'sand', 'green', 'urban'];
+const LINES = { coast: coast, highway: official.roads.highway, major: official.roads.major, minor: official.roads.minor, rail: official.rail };
+const tiles = new Map();
+const tileAt = (tx, ty) => {
+  const k = `${tx}_${ty}`;
+  if (!tiles.has(k)) tiles.set(k, { tx, ty });
+  return tiles.get(k);
+};
+const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); };
+for (const cls of POLYS) {
+  for (const p of official[cls]) {
+    const [x0, y0, x1, y1] = bbox([p.outer]);
+    for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) for (let ty = Math.floor(y0 / TILE); ty <= Math.floor(y1 / TILE); ty++) {
+      const rect = [tx * TILE, ty * TILE, (tx + 1) * TILE, (ty + 1) * TILE];
+      const outer = clipRing(p.outer, rect);
+      if (outer.length < 3 || area(outer) < 0.05) continue;
+      const holes = p.holes.map((h) => clipRing(h, rect)).filter((h) => h.length >= 3 && area(h) >= 0.05);
+      const t = tileAt(tx, ty);
+      (t[cls] ||= []).push([outer, ...holes].map((r) => flat(r, rect[0], rect[1])));
     }
-    if (!out.length) break;
   }
-  return out.map(rd);
 }
-const drawnWater = basemapWater
-  .map((w) => ({ outer: clipToPoster(w.outer), holes: w.holes.map(clipToPoster).filter((h) => h.length >= 3) }))
-  .filter((w) => w.outer.length >= 3);
-const drawnDepth = depth.map((d) => ({ level: d.level, rings: d.rings.map(clipToPoster).filter((r) => r.length >= 3) }));
+for (const [cls, lines] of Object.entries(LINES)) {
+  for (const line of lines) {
+    const [x0, y0, x1, y1] = bbox([line]);
+    for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) for (let ty = Math.floor(y0 / TILE); ty <= Math.floor(y1 / TILE); ty++) {
+      const rect = [tx * TILE, ty * TILE, (tx + 1) * TILE, (ty + 1) * TILE];
+      for (const piece of clipLine(line, rect)) {
+        const t = tileAt(tx, ty);
+        (t[cls] ||= []).push(flat(piece, rect[0], rect[1]));
+      }
+    }
+  }
+}
+const version = createHash('sha256').update(JSON.stringify(official)).update(String(TILE)).digest('hex').slice(0, 10);
+let tileBytes = 0;
+for (const [k, { tx, ty, ...t }] of tiles) {
+  const body = JSON.stringify(t);
+  tileBytes += body.length;
+  writeFileSync(join(tileDir, 't', `${k}.json`), body);
+}
+// far out: the whole state, simplified; minor roads left out
+const simpleLines = (lines, tol, min) => lines.map((l) => simplifyLine(l, tol)).filter((l) => l.length >= 2 && dist(l[0], l[l.length - 1]) + (l.length > 2 ? 1 : 0) >= min);
+// in whole units: far out a unit is a pixel or less; its coastline is the land's own outline (styles.css)
+const ints = (pts) => { const out = []; for (const [x, y] of pts) out.push(Math.round(x), Math.round(y)); return out; };
+const polys = (ps, tol, min) => simplifyPolygons(ps, tol, min).map((p) => [p.outer, ...p.holes].map(ints));
+const coarse = {
+  land: polys(official.land, 1.6, 30),
+  shallow: polys(official.shallow, 2.4, 200),
+  sand: polys(official.sand, 1.6, 40),
+  green: polys(official.green, 2.0, 150),
+  urban: polys(official.urban, 2.0, 150),
+  highway: simpleLines(official.roads.highway, 1.4, 8).map(ints),
+  major: simpleLines(official.roads.major, 1.8, 14).map(ints),
+  rail: simpleLines(official.rail, 1.4, 8).map(ints),
+};
+const coarseBody = JSON.stringify(coarse);
+writeFileSync(join(tileDir, 'coarse.json'), coarseBody);
+console.log(`official map: ${tiles.size} tiles of ${TILE} units (${Math.round(tileBytes / 1024)} KB), whole-state copy ${Math.round(coarseBody.length / 1024)} KB, walk grid ${gw}x${gh} (${Math.round(walkRle.join(',').length / 1024)} KB)`);
 
 // ------------------------------------------------------------------ output
 const placesOut = [
@@ -702,20 +933,20 @@ const network = {
   schema: 1,
   scaleMetersPerUnit: SCALE_M_PER_UNIT,
   gameSecondsPerRealSecond: 10, // 6 real seconds per in-game minute
-  bounds: [[0, 0], [840, 1020]],
+  // Vice City, the area the transit poster shows, as a box in map units
+  bounds: [bbox([viceCity]).slice(0, 2).map(Math.floor), bbox([viceCity]).slice(2).map(Math.ceil)],
   modes: MODE_DEFAULTS,
   lines: outLines,
   stops: [...stops.values()],
   districts: [...districts, ...towns],
   places: placesOut,
-  region: { bounds: region.bounds, traced: TRACED, counties: region.counties, nature: region.nature.map(({ name, kind, at }) => ({ name, kind, at })) },
+  region: { bounds: panBounds, viceCity, counties: region.counties, nature: region.nature.map(({ name, kind, at }) => ({ name, kind, at })) },
   basemap: {
-    water: drawnWater,
-    roads: extra.roads,
-    areas: extra.areas,
-    coast,
-    depth: drawnDepth,
-    beaches,
+    // the traced official map (public/basemap/): a simplified whole-state copy, and tiles for close in
+    official: { version, tile: TILE, tiles: [...tiles.keys()].sort(), fromZoom: 0.5 },
+    depth,
+    // the surf off the sandy beaches (the beaches themselves are on the official map)
+    beaches: beaches.map(({ surf }) => ({ surf: simplifyLine(surf, 0.8).map(([x, y]) => [Math.round(x * 2) / 2, Math.round(y * 2) / 2]) })),
     names: roadNames,
     // from the gtadb.org community map (scripts/import-features.mjs)
     waterNames: features.water.map(({ name, kind, at }) => ({ name, kind, at })),
@@ -723,7 +954,7 @@ const network = {
     marinas: features.marinas.map(({ name, at }) => ({ name, at })),
     lifeguards,
   },
-  walkGrid: { cell: GRID, w: gw, h: gh, rows: walkRle },
+  walkGrid: { cell: GRID, x0: gx0, y0: gy0, w: gw, h: gh, rows: walkRle },
 };
 const outDir = join(root, 'src/generated');
 mkdirSync(outDir, { recursive: true });

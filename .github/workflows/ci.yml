@@ -37,6 +37,14 @@ jobs:
       - name: Install Chromium for PDFs and smoke test
         run: npx playwright install --with-deps chromium
       - run: npm run pdfs
+      - name: Rockstar's map as tiles, for the Official map style
+        # The image is pinned by SHA-256 (scripts/trace-official.py). If it cannot
+        # be fetched, the site builds without that one style rather than failing.
+        continue-on-error: true
+        run: |
+          python3 -m venv /tmp/tiles-venv
+          /tmp/tiles-venv/bin/pip install --disable-pip-version-check -q -r scripts/requirements-tiles.txt
+          /tmp/tiles-venv/bin/python scripts/build-official-tiles.py
       - run: npm run build
       - run: npm run test:e2e
       - name: Audit production dependencies
@@ -56,6 +64,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps webkit
+      - name: Rockstar's map as tiles, for the Official map style
+        # The image is pinned by SHA-256 (scripts/trace-official.py). If it cannot
+        # be fetched, the site builds without that one style rather than failing.
+        continue-on-error: true
+        run: |
+          python3 -m venv /tmp/tiles-venv
+          /tmp/tiles-venv/bin/pip install --disable-pip-version-check -q -r scripts/requirements-tiles.txt
+          /tmp/tiles-venv/bin/python scripts/build-official-tiles.py
       - run: npm run build
       - name: Smoke test in WebKit
         run: npm run test:e2e

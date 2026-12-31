@@ -22,6 +22,8 @@ export interface Line {
   path: Pt[];
   /** beyond the poster: from where the traced path ends, straight through the off-map stations (drawn dashed) */
   offPath?: Pt[];
+  /** the legs of offPath, one from each stop beyond Vice City to the next */
+  offLegs?: Pt[][];
   stopIds: string[];
   stopDist: (number | null)[];
   segmentMinutes?: (number | null)[];
@@ -92,15 +94,16 @@ export interface Network {
   districts: District[];
   places: Place[];
   basemap: {
-    water: WaterPoly[];
-    roads: { name: string; kind: string; path: Pt[] }[];
-    areas: { name: string; kind: string; outer: Pt[] }[];
-    /** where water meets land, for the shore, shallows and shoreline */
-    coast: Pt[][];
+    /**
+     * The traced official Leonida map, served from public/basemap/: coarse.json
+     * (the whole state, simplified) and t/<tile>.json (full detail, `tile` units
+     * square, from zoom `fromZoom`). `version` changes whenever they do.
+     */
+    official: { version: string; tile: number; tiles: string[]; fromZoom: number };
     /** deeper water, band 1 farther out than band 2's edge; even-odd rings */
     depth: { level: number; rings: Pt[][] }[];
-    /** coast facing the open Atlantic, and where the surf breaks off it */
-    beaches: { path: Pt[]; surf: Pt[] }[];
+    /** where the surf breaks off the sandy coast that faces open water */
+    beaches: { surf: Pt[] }[];
     /** road and bridge names, set along the road */
     names: { name: string; kind: string; at: Pt; angle: number }[];
     waterNames: { name: string; kind: string; at: Pt }[];
@@ -108,9 +111,10 @@ export interface Network {
     marinas: { name: string; at: Pt }[];
     lifeguards: Pt[];
   };
-  walkGrid: { cell: number; w: number; h: number; rows: string[] };
-  /** Leonida beyond the poster: how far it reaches, county names and named natural features */
-  region: { bounds: [Pt, Pt]; traced: [Pt, Pt]; counties: { name: string; at: Pt }[]; nature: { name: string; kind: string; at: Pt }[] };
+  /** where a rider can walk: run-length rows of `cell`-unit cells from (x0, y0) */
+  walkGrid: { cell: number; x0: number; y0: number; w: number; h: number; rows: string[] };
+  /** Leonida: how far the map pans, Vice City's outline (the area the poster shows), county names and named natural features */
+  region: { bounds: [Pt, Pt]; viceCity: Pt[]; counties: { name: string; at: Pt }[]; nature: { name: string; kind: string; at: Pt }[] };
 }
 
 /** Where a trip starts or ends. */

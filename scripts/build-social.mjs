@@ -20,6 +20,8 @@ const { chromium } = (() => {
   }
 })();
 const net = JSON.parse(readFileSync(join(root, 'src/generated/network.json'), 'utf8'));
+// the traced official map's whole-state copy, for the land and roads under the lines (npm run data writes it)
+const base = JSON.parse(readFileSync(join(root, 'public/basemap/coarse.json'), 'utf8'));
 const pub = join(root, 'public');
 const mkt = join(root, 'docs/marketing/assets');
 mkdirSync(mkt, { recursive: true });
@@ -36,7 +38,7 @@ const page = (w, h, body, bg = '#173F5F') =>
   `<!doctype html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}html,body{margin:0;width:${w}px;height:${h}px;overflow:hidden;background:${bg};font-family:${FONT}}</style></head><body>${body}</body></html>`;
 
 function mapPanel(w, h, opts) {
-  return posterMapSvg(net, { width: w, height: h, ...opts });
+  return posterMapSvg(net, { width: w, height: h, base, ...opts });
 }
 
 const jobs = [];
@@ -156,7 +158,8 @@ carousel.forEach((id, i) => {
   });
 });
 
-const browser = await chromium.launch();
+// VCT_BROWSER_PATH: a Chromium of your own, when Playwright's is not installed (as in scripts/e2e-smoke.mjs)
+const browser = await chromium.launch(process.env.VCT_BROWSER_PATH ? { executablePath: process.env.VCT_BROWSER_PATH } : {});
 for (const j of jobs) {
   const ctx = await browser.newContext({ viewport: { width: j.w, height: j.h }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();

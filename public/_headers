@@ -22,6 +22,18 @@
   Cache-Control: public, max-age=86400
   X-Robots-Tag: noindex
 
+# The traced official map, in tiles (npm run data), and Rockstar's map itself as
+# tiles for the Official map style: for this site's map only
+/basemap/*
+  Cache-Control: public, max-age=86400
+  Cross-Origin-Resource-Policy: same-origin
+  X-Robots-Tag: noindex
+
+/tiles/*
+  Cache-Control: public, max-age=86400
+  Cross-Origin-Resource-Policy: same-origin
+  X-Robots-Tag: noindex
+
 /sw.js
   Cache-Control: no-cache
 

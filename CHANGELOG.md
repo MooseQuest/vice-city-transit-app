@@ -3,6 +3,53 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-31
+
+### Added
+- The whole map is now traced from the official Leonida map Rockstar Games
+  released: the coast, islands and keys, lakes and rivers, beaches, the
+  countryside and built-up land, and the roads, from interstates to side
+  streets (side streets show from zoom 1). Every style draws it in its own
+  colors. Close in, the map loads the full trace in tiles for the part in
+  view; far out it draws a simplified copy of the state.
+- An Official map style: Rockstar's map itself, with our lines, stops and
+  places on top and its credit on the map. The site build cuts it into
+  tiles; the image is not stored in the repository.
+- The bus routes follow the official map's streets (about 77% to 87% of
+  each route; the rest keeps the poster's line). Far out they are drawn
+  smoothed, close in they keep to every turn.
+- The State Loop and Keys Loop run along the roads between towns where the
+  traced roads link two stops; train legs stay straight.
+- Parks, marinas, named bridges and lifeguard towers across the state, not
+  only in Vice City, and names for the seas around it.
+- `scripts/trace-official.py` (the tracing) and
+  `scripts/build-official-tiles.py` (the style's tiles), in Python, with
+  pinned requirements; the site build itself does not need Python.
+
+### Changed
+- Positions are map units on the official map (about 6.4 m each, measured
+  by fitting the community maps' game-world coordinates onto it) instead
+  of poster units of about 7 m. The poster-traced sources stay in poster
+  units and are fitted onto the official map when the data is built, so
+  Vice City barely moves; the rest of the state moves onto the real coast.
+- Stops, district and town centres and places stand on walkable ground:
+  one that lands on the water or a scrap of rock moves to the nearest
+  sizeable land, so no walk ends in the water.
+- Walk-only trips anywhere in the state may be up to 4 km again, now that
+  the map has its coastline. When no stop is within the walking limit (a
+  town out in the country), trips start from the nearest stops on foot.
+- Trips across the state follow the real coast, so some walks are longer
+  than before. On 567 random trips against 1.4.0: none lost; inside Vice
+  City, half a little faster and half a little slower (median change -1%,
+  most within 8%); across the state, more slower than faster.
+- The PDF maps and share images draw the traced land and roads.
+- 296 stops (about 230 m apart along the matched routes), and 452 in-game
+  places: ten that fall in the water with no land near are left out.
+
+### Removed
+- The poster's own coastline (`data/basemap.water.json`): the official
+  map's coast replaces it.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added
@@ -27,6 +74,7 @@ All notable changes to VCT are listed here. Versions follow
 - Walk-only trips that start or end beyond Vice City stay under 1.5 km,
   since a longer one could cross water the map cannot show yet.
 
+## [1.3.1] - 2026-12-29
 
 ### Changed
 - Faster on phones (measured on a phone profile with a 4x slower CPU on

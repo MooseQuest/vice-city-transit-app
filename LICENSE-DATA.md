@@ -40,12 +40,12 @@ sources as well as VCT.
 `data/region/region.json` (the positions of the regional stations and
 stops, the towns, counties and named natural features across Leonida) is
 adapted from both datasets the same way: only names and positions are
-kept, and positions are transformed onto the poster grid.
+kept, and positions are fitted onto the official map's grid.
 
 `data/pois/features.json` (the names of Catalan Bay and the Atlantic Ocean,
 parks, marinas, bridge names and lifeguard towers on the map) is adapted
 from the GTA VI Landmarks Data in the same way: only names and positions
-are kept, positions are transformed onto the poster, marinas are moved to
+are kept, positions are fitted onto the official map, marinas are moved to
 the water's edge, bridge names are set on the road that crosses there,
 and lifeguard towers onto the nearest ocean beach.
 
@@ -57,6 +57,11 @@ and lifeguard towers onto the nearest ocean beach.
 - Not covered: names and marks belonging to Take-Two Interactive and
   Rockstar Games (for example Grand Theft Auto, GTA, Vice City). Those are
   not ours to license. See [NOTICE.md](NOTICE.md).
+- Not covered: Rockstar Games' official Leonida map, and the shapes traced
+  from it in `data/official/basemap.json` (land, water, sand, green and
+  built-up areas, roads and rail). They derive from Rockstar's artwork, so
+  they are not ours to license either. The tracing code is MIT licensed
+  like the rest of the code.
 - No game files, textures, screenshots or other game assets are distributed
   in this repository.
 

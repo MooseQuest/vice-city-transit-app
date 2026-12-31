@@ -491,6 +491,12 @@ select {
     linear-gradient(90deg, transparent 46%, #303844 46% 54%, transparent 54%),
     linear-gradient(135deg, #1f252d 54%, #0f2b40 54%);
 }
+.sw-official {
+  background:
+    linear-gradient(90deg, transparent 46%, #ffffff 46% 52%, transparent 52%),
+    radial-gradient(circle at 30% 35%, #3d8a6a 0 22%, transparent 23%),
+    linear-gradient(135deg, #5f9e82 50%, #d8c090 50% 56%, #1fb5cf 56%);
+}
 .sw-game {
   background:
     linear-gradient(90deg, transparent 46%, #b3b8ba 46% 52%, transparent 52%),
@@ -1305,8 +1311,13 @@ select {
   --water-label: #3d6f96;
   --road-label: #6b6250;
   --park-label: #2e7d4f;
+  --green: #d9eacb;
+  --urban: #e9e7ee;
+  --sand: #f3e5b9;
+  --shallow-fill: #c3e2f4;
+  --rail: #b98591;
   --dim: 0.18;
-  background: var(--outside);
+  background: var(--water);
   font-family: var(--font);
 }
 .map[data-style='poster'] {
@@ -1331,10 +1342,13 @@ select {
   --water-label: #5f534b;
   --road-label: #4a403a;
   --park-label: #3f5f3a;
-  --shallow-o0: 0;
-  --shallow-o1: 0;
-  --shallow-o2: 0;
   --coast: #a1938a;
+  /* flat like the printed poster: no shallows, sand or built-up tint, just a hint of green */
+  --green: #e0dccb;
+  --urban: #e8e0d9;
+  --sand: #e8e0d9;
+  --shallow-fill: #b9aca4;
+  --rail: #b3a59b;
 }
 .map[data-style='dark'] {
   --land: #1f252d;
@@ -1363,9 +1377,12 @@ select {
   --road-label: #a39b86;
   --park-label: #7fc79b;
   --shallow: #4a8db8;
-  --shallow-o1: 0.12;
-  --shallow-o2: 0.18;
   --coast: #2a5a7a;
+  --green: #1e2a26;
+  --urban: #272d36;
+  --sand: #36342c;
+  --shallow-fill: #12354f;
+  --rail: #6e4c55;
 }
 /* Game map: our own take on a video game pause map, not taken from any game */
 .map[data-style='game'] {
@@ -1397,12 +1414,12 @@ select {
   --road-label: #efe6c8;
   --park-label: #a8dcb4;
   --shallow: #6cc8e2;
-  --shallow-o1: 0.2;
-  --shallow-o2: 0.3;
   --coast: #2e7193;
-}
-.map[data-style='game'] .m-land {
-  display: inline;
+  --green: #44584a;
+  --urban: #5b625f;
+  --sand: #bba675;
+  --shallow-fill: #255d7e;
+  --rail: #9a5c68;
 }
 .tp-bg {
   fill: var(--land);
@@ -1444,8 +1461,7 @@ select {
   letter-spacing: 0.18em;
 }
 .leaflet-container {
-  /* beyond the traced poster: no coastline yet, so neither land nor sea */
-  background: var(--outside);
+  background: var(--water);
   outline: none;
 }
 .m-picking,
@@ -1456,51 +1472,109 @@ select {
   fill: var(--water);
   fill-opacity: 1;
 }
-/* coast: a sandy band on land, lighter shallows inside the water, a fine shoreline */
-.m-land {
-  display: none;
+/* The traced official map (src/map/basemap.ts): shallows, land, green, built-up land and sand,
+   a fine shoreline, roads (casing under fill) and rail */
+.m-shallow-area {
+  fill: var(--shallow-fill);
   fill-opacity: 1;
 }
-.m-shore {
-  fill: none;
-  stroke: var(--shore);
-  stroke-width: clamp(2px, calc(5px + var(--z, 0) * 3px), 18px);
-  stroke-linejoin: round;
+.m-land {
+  fill: var(--land);
+  fill-opacity: 1;
 }
-.m-shallow {
-  fill: none;
-  stroke: var(--shallow);
-  stroke-linejoin: round;
+.m-land-coarse {
+  stroke: var(--coast);
+  stroke-width: 1.4px;
+  stroke-opacity: 0.85;
 }
-/* Bands are capped so narrow channels keep their water color when zoomed in */
-.m-shallow-0 {
-  stroke-opacity: var(--shallow-o0, 0.1);
-  stroke-width: clamp(4px, calc(14px + var(--z, 0) * 6px), 34px);
+.m-green {
+  fill: var(--green);
+  fill-opacity: 1;
 }
-.m-shallow-1 {
-  stroke-opacity: var(--shallow-o1, 0.2);
-  stroke-width: clamp(3px, calc(8px + var(--z, 0) * 3.5px), 20px);
+.m-urban {
+  fill: var(--urban);
+  fill-opacity: 1;
 }
-.m-shallow-2 {
-  stroke-opacity: var(--shallow-o2, 0.3);
-  stroke-width: clamp(2px, calc(4px + var(--z, 0) * 1.5px), 9px);
-}
-.map[data-style='poster'] .m-shallow {
-  display: none;
+.m-sand {
+  fill: var(--sand);
+  fill-opacity: 1;
 }
 .m-coastline {
   fill: none;
   stroke: var(--coast);
-  stroke-width: 1px;
+  stroke-width: clamp(0.5px, calc(0.8px + var(--z, 0) * 0.25px), 1.6px);
   stroke-opacity: 0.85;
 }
-/* ocean beaches, deeper water and the surf (build-data derives them from the coast) */
-.m-beach {
+.m-rd-casing,
+.m-rd {
   fill: none;
-  stroke: var(--beach, var(--shore));
-  stroke-width: clamp(3px, calc(9px + var(--z, 0) * 5px), 30px);
-  stroke-linejoin: round;
-  stroke-linecap: round;
+}
+.m-rd-casing {
+  stroke: var(--road-casing);
+}
+.m-rd {
+  stroke: var(--road);
+}
+.m-rd-minor {
+  stroke-width: clamp(0.5px, calc(0.6px + var(--z, 0) * 1px), 6px);
+}
+.m-rd-minor-casing {
+  stroke-width: clamp(0.9px, calc(1.4px + var(--z, 0) * 1.3px), 8px);
+}
+.m-rd-major {
+  stroke-width: clamp(0.7px, calc(1.2px + var(--z, 0) * 1.4px), 8px);
+}
+.m-rd-major-casing {
+  stroke-width: clamp(1.1px, calc(2.2px + var(--z, 0) * 1.8px), 10px);
+}
+.m-rd-highway {
+  stroke: var(--highway);
+  stroke-width: clamp(0.9px, calc(1.6px + var(--z, 0) * 1.6px), 9px);
+}
+.m-rd-highway-casing {
+  stroke: var(--highway-casing);
+  stroke-width: clamp(1.4px, calc(2.8px + var(--z, 0) * 2px), 11px);
+}
+/* side streets come in once there is room for them */
+.m-rd-minor,
+.m-rd-minor-casing {
+  display: none;
+}
+.m-show-minor .m-rd-minor,
+.m-show-minor .m-rd-minor-casing {
+  display: inline;
+}
+.m-rail {
+  fill: none;
+  stroke: var(--rail);
+  stroke-width: clamp(0.6px, calc(1px + var(--z, 0) * 0.6px), 3.5px);
+  stroke-opacity: 0.9;
+}
+/* Official map: Rockstar's map image (src/map/MapView.tsx showOfficialImage) instead of our own,
+   with its own place names; our lines, stops and places stay on top */
+.map[data-style='official'] {
+  --label: #12202b;
+  --label-halo: #ffffff;
+  --line-casing: #ffffff;
+  --water: #1fb3cd;
+}
+.map[data-style='official'] .leaflet-sea-pane,
+.map[data-style='official'] .leaflet-land-pane,
+.map[data-style='official'] .leaflet-shore-pane,
+.map[data-style='official'] .leaflet-roadcase-pane,
+.map[data-style='official'] .leaflet-roads-pane,
+.map[data-style='official'] .leaflet-rail-pane,
+.map[data-style='official'] .m-label,
+.map[data-style='official'] .m-feature-wrap {
+  display: none;
+}
+.map .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #333;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin: 0 6px 6px 0;
 }
 .m-deep {
   fill: var(--deep);
@@ -1515,7 +1589,6 @@ select {
   stroke-linecap: round;
 }
 .map[data-style='poster'] .m-deep,
-.map[data-style='poster'] .m-beach,
 .map[data-style='poster'] .m-surf {
   display: none;
 }
@@ -1613,10 +1686,6 @@ select {
 .m-feature-park .m-feature-name {
   color: var(--park-label);
 }
-.m-traced {
-  fill: var(--land);
-  fill-opacity: 1;
-}
 .m-line-off {
   stroke-dasharray: 1 7;
   stroke-linecap: round;
@@ -1666,30 +1735,6 @@ select {
 }
 .m-label.m-nature-island span {
   color: var(--island-label);
-}
-.m-area {
-  fill: var(--airport);
-  fill-opacity: 1;
-}
-.m-road-casing {
-  stroke: var(--road-casing);
-  stroke-width: calc(2px + var(--z, 0) * 2.2px);
-  fill: none;
-}
-.m-road {
-  stroke: var(--road);
-  stroke-width: calc(1px + var(--z, 0) * 1.6px);
-  fill: none;
-}
-.m-highway-casing {
-  stroke: var(--highway-casing);
-}
-.m-highway {
-  stroke: var(--highway);
-}
-.m-bridge-casing,
-.m-highway-casing {
-  stroke-width: calc(3px + var(--z, 0) * 2.4px);
 }
 .m-line-casing {
   stroke: var(--line-casing);

@@ -5,8 +5,9 @@
 // Only keeps answers of the right kind: right after a deploy a server can
 // answer a missing script with a page, and caching that would break the app.
 // v2 drops anything v1 may have kept that way; v3 drops a start page that
-// v2 could have taken from another page on the site.
-const VERSION = 'vct-v3';
+// v2 could have taken from another page on the site; v4 starts the map tiles
+// (versioned in their URLs) afresh.
+const VERSION = 'vct-v4';
 
 /** A response worth keeping for this path: OK, and not a page where a file was asked for. */
 function keepable(res, path) {
@@ -15,6 +16,8 @@ function keepable(res, path) {
   if (/\.m?js$/.test(path)) return type.includes('javascript');
   if (/\.css$/.test(path)) return type.includes('text/css');
   if (/\.pdf$/.test(path)) return type.includes('application/pdf');
+  if (/\.json$/.test(path)) return type.includes('json');
+  if (/\.webp$/.test(path)) return type.includes('image/webp');
   return !type.includes('text/html');
 }
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg'];
@@ -53,7 +56,7 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  if (/^\/(assets|maps)\/|\.(png|svg|webmanifest)$/.test(url.pathname)) {
+  if (/^\/(assets|maps|basemap|tiles)\/|\.(png|svg|webmanifest)$/.test(url.pathname)) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>

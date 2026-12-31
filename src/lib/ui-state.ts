@@ -2,17 +2,20 @@
 import { getClock, type ClockState } from './clock';
 import { load, save } from './storage';
 import { createStore } from './store';
+import { OFFICIAL_TILES } from '../config';
 import { activeHoliday, holidayPreview, type Holiday } from './holiday';
 import { isChapter, type Chapter, type Edition } from './poi';
 import type { Endpoint, Itinerary, Mode } from './types';
 
-export type MapStyle = 'maps' | 'poster' | 'dark' | 'game';
+export type MapStyle = 'maps' | 'poster' | 'dark' | 'game' | 'official';
 /** in the order the map's style button steps through them */
 export const MAP_STYLES: { id: MapStyle; label: string }[] = [
   { id: 'maps', label: 'Standard' },
   { id: 'poster', label: 'In-game poster' },
   { id: 'dark', label: 'Night' },
   { id: 'game', label: 'Game map' },
+  // Rockstar's own map, when the build has its tiles
+  ...(OFFICIAL_TILES ? [{ id: 'official' as const, label: 'Official map' }] : []),
 ];
 export type SheetSize = 'peek' | 'half' | 'full';
 export type PickTarget = 'from' | 'to' | null;

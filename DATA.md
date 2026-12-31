@@ -6,21 +6,82 @@ where each piece came from and how sure we are, so corrections are easy.
 
 ## Coordinate system and scale
 
-Positions are "poster units" from the in-game *Vice-Dale County Transit
-System / Metro Bus Routes* poster: x grows east, y grows south, and the
-mapped area spans 840 x 1020 units. One unit is about **7 m**.
+Everything is drawn in **map units on the official Leonida map** that
+Rockstar Games released on November 19, 2026: one unit is 5.1 pixels of the
+11,738 x 16,384 px HD copy, and pixel (6438, 6175) is unit (0, 0), which puts
+the middle of Vice City where the transit poster had it. x grows east, y
+grows south. One unit is about **6.4 m**: fitting the community maps'
+game-world coordinates (metres) onto the official map gives 6.2 m per unit
+east-west and 6.5 m north-south (`metersPerUnit` in
+`data/official/georef.json`, used as `SCALE_M_PER_UNIT` by
+`scripts/build-data.mjs`; a data test keeps it within 10% of the fit).
 
-The scale comes from the game-world coordinates in the community maps
-used for [in-game places](#in-game-places): fitting them onto the poster
-gives 6.7 m per unit overall and 7.0 to 7.3 m between matched stations,
-so VCT uses 7 m (`SCALE_M_PER_UNIT` in `scripts/build-data.mjs`; a data
-test keeps it within 10% of the fit). Until version 1.1.0 VCT used
-14.5 m, calibrated against route lengths published by the community
-(69: 9.2 km, 1029: 16.4 km, N02: 18.8 km). Those figures are about twice
-what the game coordinates give, so they are kept in the route files as
-`reportedLengthKm` for reference but no longer set the scale. The poster
-is a schematic drawing, so a single scale is an approximation: some parts
-of it are stretched more than others.
+Until version 1.5.0 the frame was the transit poster itself, in "poster
+units" of about 7 m. The hand-traced sources in `data/` (bus routes, rail
+and ferry lines, districts, curated places, named roads) are still in poster
+units, so they can be checked against the poster; `npm run data` fits them
+onto the official map (see [The official map](#the-official-map)). Before
+1.1.0 VCT used 14.5 m per unit, calibrated against route lengths published
+by the community (69: 9.2 km, 1029: 16.4 km, N02: 18.8 km); those figures
+are about twice what the game coordinates give, so they are kept in the
+route files as `reportedLengthKm` for reference only.
+
+## The official map
+
+The map is traced from Rockstar's official Leonida map, the image the
+community map sites use (the HD copy at assets.leonidaverse.com, pinned by
+SHA-256 in `scripts/trace-official.py` and `data/official/georef.json`).
+
+**Tracing** (`scripts/trace-official.py`, Python; `npm` never needs it):
+
+- Every pixel of the half-size image is sorted into one of 16 colours
+  found by k-means (sea, deep and shallow water, three greens, built-up
+  greys, roads, sand, and the black and cream of the printed labels).
+- The printed labels, route shields and the light grid are found (labels
+  and shields are outlined in black; the grid is regular) and filled in
+  from what is around them. The legend, compass, state seal and title,
+  printed on the sea, become sea.
+- Land and water, shallows, sand, green and built-up land become polygons
+  (lakes as holes), smoothed and simplified to about a quarter of a unit.
+- Roads are the light lines (bright, or brighter than what is either side of
+  them), thinned to centre lines, joined across the small gaps labels and
+  the grid leave, smoothed, and sorted by width and colour into
+  interstates (white and wide), main roads and side streets. Railways are
+  the thin dark red lines; only parts of them come through.
+- The result, in map units, is `data/official/basemap.json`. Rerunning the
+  script on the same image gives the same file.
+
+**Fitting the rest onto it** (`scripts/official.mjs`):
+
+- **Game-world positions** (the community datasets) go through an affine
+  fit: 6,035 places fitted onto the official map's land and 307 bus stops
+  onto its roads. 92% of the places land on land; the median bus stop is
+  about one unit from a road.
+- **Poster positions** go through a smoothing thin-plate spline fitted to
+  the 289 control points in `data/pois/control-points.json`, from each row's
+  poster position to the affine fit of its game position. Stations count
+  most, district centres and bus stops less. The median control point is
+  4.3 units from where the fit puts it.
+- **Bus routes** then follow the official map's roads
+  (`scripts/roadmatch.mjs`): hidden Markov map matching picks, for points
+  along the fitted route, the run of road that follows it most closely,
+  with side streets counted double and sharp turns penalized, as buses keep
+  to the main roads. About 77% to 87% of each route runs on traced road;
+  the rest keeps the fitted line. The Metro Train, Metro Mule, ferry and
+  train lines keep the fitted line.
+- **Stops, district centres and places** stand on walkable ground: a stop
+  that lands on the water or on a scrap of rock moves to the nearest
+  sizeable piece of land, and a regional bus stop onto the nearest road a
+  rider could walk to from it.
+
+**Drawing it:** `npm run data` cuts the trace into 256-unit tiles and a
+simplified copy of the whole state (`public/basemap/`, made by every
+build, not committed). The map draws the copy far out and loads tiles for
+the part in view close in.
+
+**The Official map style** shows Rockstar's map itself, as tiles that
+`scripts/build-official-tiles.py` cuts from the same image for every
+build (they are not committed), credited to Rockstar Games on the map.
 
 ## Bus routes (from the poster)
 
@@ -42,9 +103,10 @@ poster and route sign:
 | N02 | VCIA - Washington Beach | Poster marks it as connecting with the Metro Train Line and serving the airport |
 
 Route shapes were traced by hand from two screenshots of the poster,
-aligned with a SIFT homography; the coastline was segmented from the same
-images (texture plus brightness) and vectorized. Tracing scripts are in
+aligned with a SIFT homography. Tracing scripts are in
 [`tools/trace/`](tools/trace/); the screenshots are not redistributed.
+The map draws each route along the official map's roads where they follow
+it (see [The official map](#the-official-map)).
 
 ## Stops
 
@@ -53,7 +115,7 @@ Stops are generated by `scripts/build-data.mjs`:
 1. Community-reported stop names are pinned first (see `namedStops`).
 2. Square "timepoint" markers on the poster and route termini become stops.
 3. A stop is added wherever two routes cross.
-4. Gaps are filled at about 210 m spacing.
+4. Gaps are filled at about 230 m spacing.
 5. Stops within about 30 m of another route's path are shared, which is what
    makes transfers possible.
 
@@ -155,11 +217,13 @@ its name, category, position, chapter or edition, with a reason), then
 garage, the GTA+ membership garage, a rooftop pickup listed as golf, and
 the seven courses inside the Griffin Shooting Range.
 
-## Leonida beyond the poster
+## Leonida beyond Vice City
 
-The poster only covers Vice City. The rest of the state comes from the same
-two community datasets (CC BY 4.0), imported by `scripts/import-region.mjs`
-(`npm run region`) into `data/region/region.json`:
+The poster only covers Vice City. The towns, stations and names across the
+rest of the state come from the same two community datasets (CC BY 4.0),
+imported by `scripts/import-region.mjs` (`npm run region`) into
+`data/region/region.json`; the land, water and roads come from the official
+map (above):
 
 - **Regional stations and stops.** The Amloco stations at Capri, Port
   Gellhorn, Draper Island, Grayson, Millport, Ambrosia and Waning Sands
@@ -170,55 +234,45 @@ two community datasets (CC BY 4.0), imported by `scripts/import-region.mjs`
   data, so they stand at the quarry and at the one Grassrivers landmark,
   marked approximate.
 - **Towns** (17) at the median of the landmarks gtadb places in each, with
-  their county; they are searchable and routable like neighborhoods.
+  their county; they are searchable and routable like neighborhoods. A
+  town whose middle falls on the water moves to the shore its own stop
+  stands on.
 - **Counties** and **named natural features** (lakes, mountains and hills,
-  rivers, keys and bays). The open sea around the state is not named,
-  because no coastline is drawn for it to sit in.
-- **In-game places** across the state: `npm run pois` keeps the places
-  beyond the poster (207 more after duplicates) instead of dropping them.
+  rivers, keys, bays and the seas around the state).
+- **In-game places** across the state: `npm run pois` keeps them all, on
+  land; ten that fall in the water with no sizeable land within 35 units
+  (about 220 m) are left out.
 
-Positions use the poster's spline inside the poster and a least-squares
-affine fit of the same control points beyond it, blended over 150 units at
-the poster's edge so nothing jumps.
-
-There is no coastline outside Vice City yet: the datasets have points, not
-shapes, and an outline guessed from where the points are would invent bays
-and lakes. So the map draws the traced area (the poster and the open sea
-east of it) as land and water, and the rest of Leonida on a plain backdrop.
-The regional lines run dashed and straight between their stations beyond
-the poster; the planner keeps their reported travel times. Walk-only trips
-that start or end out there are kept under 1.5 km, since a longer one
-could cross water we cannot see. Screenshots of the in-game map would let
-us trace the rest of the coast.
+The regional bus legs between towns run along the official map's roads
+where a run of them links two stops (6 of the 16 legs; the traced roads
+have gaps across the state), and straight elsewhere; the Amloco legs run
+straight, since only parts of the railway come through the tracing. They
+are drawn dashed, and the planner keeps their reported travel times.
 
 ## Map features
 
-The map carries more than the poster drew. Some of it comes from the
-gtadb.org landmarks (CC BY 4.0), imported by `scripts/import-features.mjs`
-(`npm run features`) into `data/pois/features.json` with the same fitted
-transform as the in-game places:
+Names on the map come from the gtadb.org landmarks (CC BY 4.0), imported by
+`scripts/import-features.mjs` (`npm run features`) into
+`data/pois/features.json` with the same fit as the in-game places:
 
 - the names of **Catalan Bay** (placed in the open water among the points
-  gtadb gives for it) and the **Atlantic Ocean** (east of the beaches);
-- **parks** that gtadb names, on land;
+  gtadb gives for it) and the **Atlantic Ocean** (off Vice Beach);
+- **parks** that gtadb names, on land, across the state;
 - **marinas**, moved to the water's edge;
 - **bridge names**, each set along the road or bus route that crosses there;
-- **lifeguard towers**, moved onto the nearest ocean beach.
+- **lifeguard towers**, moved onto the nearest sandy beach.
 
-Rivers, canals and lakes that gtadb lists are left out, because the poster
-draws no water there and a name on dry land would mislead. So are names
-gtadb marks as unsure ("Shoreline Park?").
+Names gtadb marks as unsure ("Shoreline Park?") are left out.
 
-The rest is worked out from the coastline in `scripts/build-data.mjs`:
+The rest is worked out in `scripts/build-data.mjs` from the official map:
 
-- the **coast** is where a water shape meets land, so no shoreline is drawn
-  along a seam between two water shapes (a gap at the poster's eastern
-  frame, now filled, used to show as a pale line out at sea);
-- **deeper water** is drawn in two bands, from about 170 m and about 450 m
+- **deeper water** is drawn in two bands, from about 160 m and about 420 m
   off the coast;
-- **ocean beaches** are the stretches of coast with nothing but water
-  between them and the map's eastern edge, with a surf line a little way
-  out. All thirteen lifeguard towers fall along them.
+- **beaches** are the official map's sand where it meets open water, with a
+  surf line a little way out; twelve of the thirteen lifeguard towers fall
+  along them;
+- **where a rider can walk**: the land, and anywhere close to a road,
+  bridge or bus route, in 3-unit cells across the whole state.
 
 ## Sources
 
@@ -227,6 +281,9 @@ and [LICENSE-DATA.md](LICENSE-DATA.md)):
 
 - Open GTA 6 Map (fbritoferreira and contributors), map data
 - gtadb.org GTA VI Landmarks (gtadb.org and all contributors)
+
+The map itself: the official Leonida map by Rockstar Games (see
+[The official map](#the-official-map) and [NOTICE.md](NOTICE.md)).
 
 Community sources consulted in November and December 2026 (information
 only; no data was copied from their maps):

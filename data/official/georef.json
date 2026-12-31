@@ -1,0 +1,14 @@
+{
+  "_comment": "Where VCT's map units sit on the official Leonida map, and how the community datasets and the poster tracing are fitted onto them. Map units: 1 unit = 5.1 px of the official image, unit (0, 0) = image px (6438, 6175); x east, y south. gameToMap is an affine fit from game-world metres (gtadb.org, Open GTA 6 Map) to map units: 6,035 places fitted onto the official map's land and 307 bus stops onto its roads (scripts/trace-official.py traces both). Poster positions (the transit poster's lines, stops, districts) go through a smoothing thin-plate spline fitted to data/pois/control-points.json, from each row's poster position to gameToMap of its game position. See DATA.md.",
+  "image": {
+    "name": "Official Leonida map (Rockstar Games, released November 19, 2026), HD copy",
+    "url": "https://assets.leonidaverse.com/tools/map-download/gta-6-map-leonida-rockstar-hd-v1.jpg",
+    "sha256": "f299b854c50cf6285d5407fbe3f02bc2532b28825f7dc0bb2bde8fcc7b2eeff5",
+    "size": [11738, 16384],
+    "scale": 5.1,
+    "origin": [6438, 6175]
+  },
+  "gameToMap": [[0.16150486, -0.00425535, 474.1792], [0.00027284, -0.15299151, 513.6232]],
+  "posterToMap": { "lambda": 200 },
+  "metersPerUnit": 6.4
+}
