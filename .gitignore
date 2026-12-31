@@ -13,3 +13,9 @@ playwright-report/
 tools/trace/__pycache__/
 public/maps/*.pdf
 public/maps/index.json
+# made by every build: the traced official map's tiles (npm run data) and Rockstar's map tiles
+# (scripts/build-official-tiles.py), from the image downloaded to .cache/
+public/basemap/
+public/tiles/
+.cache/
+__pycache__/

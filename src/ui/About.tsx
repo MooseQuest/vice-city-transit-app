@@ -22,16 +22,19 @@ export function About() {
         <li>Train, Metro Mule, ferry, Amloco and regional loop services and stop names reported by the player community.</li>
         <li>Neighborhoods as printed on the poster and points of interest named in community guides.</li>
         <li>
-          Leonida beyond Vice City: {net.districts.filter((d) => d.town).length} towns, the regional stations and stops, counties and named lakes, mountains, rivers and keys, at their positions on the community maps. Only Vice City's coastline is traced so far, so the rest of the state sits on a plain backdrop and the regional lines are drawn straight between their stops.
+          All of Leonida, traced from the official map Rockstar Games released: the coast and islands, lakes and rivers, beaches, countryside and built-up land, and every road. The bus routes follow its streets. {net.districts.filter((d) => d.town).length} towns, the regional stations and stops, counties and named lakes, mountains, rivers and keys come from the community maps.
         </li>
         <li>
           {net.places.filter((p) => p.src).length} <Link view="places">in-game places</Link> (shops, garages, safehouses, jobs and activities) with the story chapter each opens in.
         </li>
       </ul>
       <p>
-        Anything marked <em>estimate</em>, <em>community reported</em> or <em>name unverified</em> still needs confirming in game. Frequencies are estimates until enough riders <Link view="report">report the ETAs</Link> they see at stops. Distances use a scale of about 7 m per map unit, measured against game-world coordinates from the community maps below. Times assume 6 real seconds per in-game minute.
+        Anything marked <em>estimate</em>, <em>community reported</em> or <em>name unverified</em> still needs confirming in game. Frequencies are estimates until enough riders <Link view="report">report the ETAs</Link> they see at stops. Distances use a scale of about 6.4 m per map unit, measured by fitting game-world coordinates from the community maps below onto the official map. Times assume 6 real seconds per in-game minute.
       </p>
       <h3>Map data credits</h3>
+      <p class="fineprint">
+        The map: the official Leonida map by Rockstar Games (released November 19, 2026). The Official map style shows it as released; the other styles are VCT's own drawings of the land, water and roads traced from it.
+      </p>
       <p class="fineprint">
         In-game place locations, the towns, stations and natural features across Leonida, and the bay names, parks, marinas, bridge names and lifeguard towers on the map: Map data from{' '}
         <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noopener noreferrer">
@@ -41,7 +44,7 @@ export function About() {
         <a href="https://map.gtadb.org" target="_blank" rel="noopener noreferrer">
           gtadb.org
         </a>{' '}
-        (gtadb.org and all contributors), CC BY 4.0. VCT changed the data: it keeps only names, types and positions, fits the positions onto the transit poster and adds chapter notes. License:{' '}
+        (gtadb.org and all contributors), CC BY 4.0. VCT changed the data: it keeps only names, types and positions, fits the positions onto the official map and adds chapter notes. License:{' '}
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
           CC BY 4.0
         </a>
@@ -53,7 +56,7 @@ export function About() {
       </p>
       <h3>Legal</h3>
       <p class="fineprint">
-        VCT is a non-commercial fan project by MooseQuest. It is not affiliated with, endorsed by or sponsored by Rockstar Games or Take-Two Interactive. Grand Theft Auto, GTA, Vice City and related names are trademarks of Take-Two Interactive Software, Inc. Maps in VCT are simplified drawings made for this project; no game files or game artwork are distributed. Source code is MIT licensed; transit and place data is CC BY 4.0.
+        VCT is a non-commercial fan project by MooseQuest. It is not affiliated with, endorsed by or sponsored by Rockstar Games or Take-Two Interactive. Grand Theft Auto, GTA, Vice City and related names are trademarks of Take-Two Interactive Software, Inc. The Official map style shows Rockstar Games' official Leonida map, which is Rockstar's artwork and not covered by VCT's licenses; VCT's other map styles are drawings made for this project, traced from that map. No game files are distributed. Source code is MIT licensed; VCT's transit and place data is CC BY 4.0.
       </p>
       <p class="fineprint">Version {APP_VERSION}</p>
     </div>

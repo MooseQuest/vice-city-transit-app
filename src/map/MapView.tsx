@@ -17,6 +17,8 @@ import type { Place } from '../lib/types';
 import type { Holiday } from '../lib/holiday';
 import { HOLIDAY_PATTERN_ID, holidayDefs } from './holiday';
 import { TERRAIN_PATTERN_ID, terrainDefs } from './terrain';
+import { BASE_PANES, OfficialBasemap, seaShape } from './basemap';
+import { OFFICIAL_TILES } from '../config';
 
 const ll = (p: Pt): L.LatLngExpression => [-p[1], p[0]];
 const toPt = (l: L.LatLng): Pt => [l.lng, -l.lat];
@@ -139,10 +141,13 @@ class MapController {
   size: { w: number; h: number } | null = null;
   /** the water polygons, which take the holiday pattern */
   water: L.Polygon[] = [];
+  /** the traced official map: a simplified copy far out, tiles close in */
+  official!: OfficialBasemap;
+  /** Rockstar's official map image as tiles, for the "Official map" style (made on first use) */
+  officialImage: L.TileLayer | null = null;
+  officialCredit: L.Control.Attribution | null = null;
   /** the ground under the game style's texture */
-  land: L.Polygon | null = null;
   /** lighter bands along the inside of the coast, and the surf */
-  shallows: L.Path[] = [];
   /** set once the rider pans, zooms or taps the map */
   userMoved = false;
   lastFit: 'initial' | 'selection' = 'initial';
@@ -177,7 +182,7 @@ class MapController {
     };
     map.zoomIn = (d = map.options.zoomDelta ?? 1) => zoomBy(d);
     map.zoomOut = (d = map.options.zoomDelta ?? 1) => zoomBy(-d);
-    for (const [name, z] of [['water', 210], ['roads', 300], ['lines', 410], ['labels', 450], ['pois', 615], ['stops', 620], ['places', 630], ['itin', 650], ['triplabels', 680], ['pins', 700]] as const) {
+    for (const [name, z] of [...BASE_PANES, ['image', 290], ['lines', 410], ['labels', 450], ['pois', 615], ['stops', 620], ['places', 630], ['itin', 650], ['triplabels', 680], ['pins', 700]] as const) {
       map.createPane(name).style.zIndex = String(z);
     }
     map.getPane('labels')!.style.pointerEvents = 'none';
@@ -192,6 +197,8 @@ class MapController {
 
     map.on('zoomend', () => this.onZoom());
     map.on('zoomend moveend', () => this.updatePanLimit());
+    // the official map's tiles for what is now in view
+    map.on('zoomend moveend', () => this.official.update());
     // places and labels that a pan brings into view are built and sorted out once it ends
     map.on('moveend', () => {
       if (this.poisDrawn && this.map.getContainer().classList.contains('m-show-pois')) this.ensurePois();
@@ -348,60 +355,48 @@ class MapController {
 
   // ------------------------------------------------------------------ base
   drawBase() {
-    // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
-    const rings = net.basemap.water.map((w) => [w.outer.map(ll), ...w.holes.map((h) => h.map(ll))]);
-    // Terrain grain under everything; only the game style shows it.
-    // Beyond the traced poster there is no coastline yet: the map's backdrop there is neutral (CSS
-    // --outside), and only the traced area is drawn as land, with a faint edge round it.
-    const [[tx0, ty0], [tx1, ty1]] = net.region.traced;
-    const traced = [ll([tx0, ty0]), ll([tx1, ty0]), ll([tx1, ty1]), ll([tx0, ty1])];
-    L.polygon(traced, { pane: 'water', className: 'm-traced', stroke: false, interactive: false }).addTo(this.map);
-    this.land = L.polygon(traced, { pane: 'water', className: 'm-land', stroke: false, interactive: false }).addTo(this.map);
-    // Coast lines run only where water meets land (build-data), never along seams between water shapes.
-    const coast = net.basemap.coast.map((c) => c.map(ll));
-    const line = (pts: L.LatLngExpression[], className: string) => L.polyline(pts, { pane: 'water', className, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(this.map);
-    // The shore and the ocean beaches: wide strokes on the coast, half of each covered by the water drawn next.
-    for (const c of coast) line(c, 'm-shore');
-    for (const b of net.basemap.beaches) line(b.path.map(ll), 'm-beach');
-    // one layer per polygon: Leaflet fills with even-odd, so overlapping polygons in a single layer would punch holes
-    for (const r of rings) this.water.push(L.polygon(r, { pane: 'water', className: 'm-water', stroke: false, interactive: false }).addTo(this.map));
-    // Deeper water farther from land, in two bands (even-odd rings per band)
+    // The sea is one shape under everything (the holiday patterns fill it); the traced official map
+    // (land, sand, green, built-up land, roads and rail) is drawn over it by OfficialBasemap.
+    this.water.push(seaShape(PAN_AREA).addTo(this.map));
+    // deeper water farther from land, in two bands (even-odd rings per band)
     for (const d of net.basemap.depth) {
-      if (d.rings.length) L.polygon(d.rings.map((r) => r.map(ll)), { pane: 'water', className: `m-deep m-deep-${d.level}`, stroke: false, interactive: false }).addTo(this.map);
+      if (d.rings.length) L.polygon(d.rings.map((r) => r.map(ll)), { pane: 'sea', className: `m-deep m-deep-${d.level}`, stroke: false, interactive: false }).addTo(this.map);
     }
-    // Shallows: lighter bands along the inside of the coast (clipped to the water), the surf off the beaches, then a fine shoreline.
-    for (const cls of ['m-shallow m-shallow-0', 'm-shallow m-shallow-1', 'm-shallow m-shallow-2']) for (const c of coast) this.shallows.push(line(c, cls));
-    for (const b of net.basemap.beaches) this.shallows.push(line(b.surf.map(ll), 'm-surf'));
-    for (const c of coast) line(c, 'm-coastline');
-    // Leaflet adds layers once the map has a view: set up the patterns and clips after that
+    this.official = new OfficialBasemap(this.map, net.basemap.official);
+    this.official.onLand = (el) => this.styleLand(el);
+    // the surf off the sandy ocean beaches
+    for (const b of net.basemap.beaches) L.polyline(b.surf.map(ll), { pane: 'shore', className: 'm-surf', interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(this.map);
+    // Leaflet adds layers once the map has a view: set up the patterns after that
     this.map.whenReady(() => this.addBaseDefs());
-    for (const a of net.basemap.areas) {
-      L.polygon(a.outer.map(ll), { pane: 'water', className: `m-area m-area-${a.kind}`, stroke: false, interactive: false }).addTo(this.map);
+  }
+
+  /** The game style's ground texture on a land path (CSSOM, not a style attribute, for the CSP). */
+  styleLand(el: SVGElement) {
+    const svg = el.ownerSVGElement;
+    if (svg && !svg.querySelector('defs.m-terrain-defs')) {
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      defs.setAttribute('class', 'm-terrain-defs');
+      for (const t of terrainDefs()) defs.appendChild(t);
+      svg.insertBefore(defs, svg.firstChild);
     }
-    // streets: every corridor a transit line uses, plus hand-traced bridges and highways
-    const corridors: { path: Pt[]; kind: string }[] = [
-      ...net.basemap.roads.map((r) => ({ path: r.path, kind: r.kind })),
-      ...net.lines.filter((l) => l.mode === 'bus' || l.mode === 'mover').map((l) => ({ path: l.path, kind: 'street' })),
-    ];
-    for (const c of corridors) {
-      L.polyline(c.path.map(ll), { pane: 'roads', className: `m-road-casing m-${c.kind}-casing`, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(this.map);
-    }
-    for (const c of corridors) {
-      L.polyline(c.path.map(ll), { pane: 'roads', className: `m-road m-${c.kind}`, interactive: false, lineJoin: 'round', lineCap: 'round' }).addTo(this.map);
-    }
+    if (this.map.getContainer().dataset.style === 'game') el.style.setProperty('fill', `url(#${TERRAIN_PATTERN_ID})`);
+    else el.style.removeProperty('fill');
   }
 
   drawLines() {
     // rail first so buses draw on top of the guideway casing
     const order = [...net.lines].filter((l) => l.mode !== 'regional').sort((a, b) => modeRank(a.mode) - modeRank(b.mode));
     for (const line of order) {
-      const casing = L.polyline(line.path.map(ll), { pane: 'lines', className: `m-line-casing m-mode-${line.mode}`, lineJoin: 'round', lineCap: 'round', interactive: false });
+      // Lines follow the official map's streets; simplified by a few screen pixels, so far out they read
+      // as clean strokes and close in they keep to every turn of the street
+      const casing = L.polyline(line.path.map(ll), { pane: 'lines', className: `m-line-casing m-mode-${line.mode}`, lineJoin: 'round', lineCap: 'round', interactive: false, smoothFactor: 4 });
       const stroke = L.polyline(line.path.map(ll), {
         pane: 'lines',
         className: `m-line m-mode-${line.mode}`,
         color: line.color,
         lineJoin: 'round',
         lineCap: 'round',
+        smoothFactor: 4,
       });
       stroke.bindTooltip(`${escapeHtml(line.short)} - ${escapeHtml(line.name)}`, { sticky: true, className: 'm-tip' });
       stroke.on('click', (e) => {
@@ -749,6 +744,7 @@ class MapController {
       if (el) el.style.display = showStops ? '' : 'none';
     });
     host.classList.toggle('m-show-places', z >= 1);
+    host.classList.toggle('m-show-minor', z >= 1);
     const showPois = z >= 1.25 && ui.get().showPois;
     if (showPois) this.ensurePois();
     host.classList.toggle('m-show-pois', showPois);
@@ -802,6 +798,8 @@ class MapController {
     const host = this.map.getContainer();
     if (force || prev.mapStyle !== s.mapStyle) {
       host.dataset.style = s.mapStyle;
+      this.showOfficialImage(s.mapStyle === 'official');
+      for (const el of this.official.landElements()) this.styleLand(el);
       this.setLabelSizes();
       this.declutter(); // the poster style uses heavier label type
     }
@@ -854,38 +852,50 @@ class MapController {
   }
 
   /**
-   * Patterns and clips for the base map. The shallow bands are clipped to the
-   * water: the clip path <use>s the water paths themselves, so it follows them
-   * as Leaflet redraws them on zoom and pan.
+   * Rockstar's official map under the lines, stops and places (the "Official map" style), with its
+   * credit; our own traced map is hidden meanwhile (styles.css) and stops loading.
    */
+  showOfficialImage(on: boolean) {
+    this.official.paused = on;
+    if (!OFFICIAL_TILES) return;
+    if (on && !this.officialImage) {
+      const t = OFFICIAL_TILES;
+      const [[x0, y0], [x1, y1]] = t.bounds;
+      this.officialImage = L.tileLayer(`/tiles/official/{z}/{x}/{y}.webp?v=${t.version}`, {
+        pane: 'image',
+        tileSize: t.tile,
+        minZoom: -3,
+        maxZoom: 4,
+        minNativeZoom: t.minZoom,
+        maxNativeZoom: t.maxNativeZoom,
+        noWrap: true,
+        bounds: L.latLngBounds(ll([x0, y0]), ll([x1, y1])),
+        keepBuffer: 2,
+        className: 'm-official-tiles',
+        attribution: t.attribution,
+      });
+      this.officialCredit = L.control.attribution({ position: 'bottomright', prefix: false });
+    }
+    if (!this.officialImage || !this.officialCredit) return;
+    if (on) {
+      this.officialImage.addTo(this.map);
+      this.officialCredit.addTo(this.map);
+      this.officialCredit.addAttribution(OFFICIAL_TILES.attribution);
+    } else {
+      this.officialImage.remove();
+      this.officialCredit.remove();
+    }
+    if (!on) this.official.update();
+  }
+
+  /** Patterns for the base map, once Leaflet has drawn it. */
   addBaseDefs() {
-    const svg = this.map.getPane('water')?.querySelector('svg');
-    if (!svg) return;
-    const NS = 'http://www.w3.org/2000/svg';
-    const defs = document.createElementNS(NS, 'defs');
-    defs.setAttribute('class', 'm-shore-defs');
-    // the game style's ground texture; CSSOM, not a style attribute, for the CSP
-    for (const el of terrainDefs()) defs.appendChild(el);
-    (this.land?.getElement() as SVGElement | undefined)?.style.setProperty('fill', `url(#${TERRAIN_PATTERN_ID})`);
-    const clip = document.createElementNS(NS, 'clipPath');
-    clip.setAttribute('id', 'm-water-clip');
-    this.water.forEach((w, i) => {
-      const el = w.getElement();
-      if (!el) return;
-      el.id = `m-water-${i}`;
-      const use = document.createElementNS(NS, 'use');
-      use.setAttribute('href', `#m-water-${i}`);
-      clip.appendChild(use);
-    });
-    defs.appendChild(clip);
-    svg.insertBefore(defs, svg.firstChild);
-    // a presentation attribute, so the reference resolves in this document whatever the browser
-    for (const b of this.shallows) b.getElement()?.setAttribute('clip-path', 'url(#m-water-clip)');
+    for (const el of this.official.landElements()) this.styleLand(el);
   }
 
   /** Fill the water with the holiday's pattern, or plain water again. */
   applyHoliday(h: Holiday | null) {
-    const svg = this.map.getPane('water')?.querySelector('svg');
+    const svg = this.map.getPane('sea')?.querySelector('svg');
     if (!svg) return;
     svg.querySelector('defs.m-holiday-defs')?.remove();
     if (h) svg.insertBefore(holidayDefs(h), svg.firstChild);
@@ -1152,9 +1162,8 @@ const PAN_AREA: [Pt, Pt] = net.region.bounds;
 /** Corners of the area to frame on first load: every drawn line plus the district labels. */
 const INITIAL_VIEW: Pt[] = (() => {
   const pts: Pt[] = [];
+  // the transit network in Vice City (the train and the regional loops run out across the state)
   for (const l of net.lines) if (l.mode !== 'regional' && l.mode !== 'rail') pts.push(...l.path);
-  // Vice City's districts, not the towns elsewhere in Leonida
-  for (const d of net.districts) if (!d.town) pts.push(d.at);
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return [[Math.min(...xs) - 10, Math.min(...ys) - 10], [Math.max(...xs) + 10, Math.max(...ys) + 10]];
 })();

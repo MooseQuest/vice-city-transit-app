@@ -21,6 +21,8 @@ const { chromium } = (() => {
 })();
 
 const net = JSON.parse(readFileSync(join(root, 'src/generated/network.json'), 'utf8'));
+// the traced official map's whole-state copy, for the land and roads under the lines (npm run data writes it)
+const base = JSON.parse(readFileSync(join(root, 'public/basemap/coarse.json'), 'utf8'));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const outDir = join(root, 'public/maps');
 mkdirSync(outDir, { recursive: true });
@@ -115,7 +117,7 @@ h1 { font-size: 26px; line-height: 1.1; margin: 2px 0 0; font-weight: 800; }
 `;
 
 function footer(page, pages) {
-  return `<div class="foot"><span>Unofficial fan-made map for Grand Theft Auto VI. Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Map drawing and data by VCT contributors, CC BY 4.0.</span><span>vicecity.moosequest.app &middot; support@moosequest.net &middot; v${pkg.version} &middot; ${today} &middot; ${page}/${pages}</span></div>`;
+  return `<div class="foot"><span>Unofficial fan-made map for Grand Theft Auto VI. Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Transit data by VCT contributors, CC BY 4.0. Land and roads traced from the official Leonida map (Rockstar Games).</span><span>vicecity.moosequest.app &middot; support@moosequest.net &middot; v${pkg.version} &middot; ${today} &middot; ${page}/${pages}</span></div>`;
 }
 
 function legendRow() {
@@ -125,7 +127,7 @@ function legendRow() {
 function linePages(l) {
   const mapW = 744, mapH = 640;
   const view = lineView(net, l, 36, mapW / mapH);
-  const svg = posterMapSvg(net, { view, width: mapW, height: mapH, focusLine: l.id });
+  const svg = posterMapSvg(net, { view, width: mapW, height: mapH, focusLine: l.id, base });
   const ids = l.stopIds;
   const t = endToEndMinutes(l);
   const termini = l.loop ? `${l.termini[0]} &middot; ${l.termini[1]} (loop)` : `${esc(l.termini[0])} &#8644; ${esc(l.termini[1])}`;
@@ -161,7 +163,7 @@ function linePages(l) {
 
 function systemPages() {
   const mapW = 744, mapH = 760;
-  const svg = posterMapSvg(net, { view: [16, 40, 826, 900], width: mapW, height: mapH, focusLine: null });
+  const svg = posterMapSvg(net, { view: [16, 40, 826, 900], width: mapW, height: mapH, focusLine: null, base });
   const p1 = `<div class="page"><div class="frame">
     <div class="top"><div><div class="kicker">Vice City Transit &middot; System map</div><h1>Vice-Dale County Transit</h1></div><div class="brand">VCT<small>VICE-DALE COUNTY TRANSIT GUIDE</small></div></div>
     <div class="map">${svg}</div>
@@ -195,7 +197,8 @@ for (const l of net.lines) {
   jobs.push({ file: `vct-${l.id.toLowerCase()}.pdf`, title: `VCT ${l.short} ${l.name} - Vice City Transit`, html: () => linePages(l) });
 }
 
-const browser = await chromium.launch();
+// VCT_BROWSER_PATH: a Chromium of your own, when Playwright's is not installed (as in scripts/e2e-smoke.mjs)
+const browser = await chromium.launch(process.env.VCT_BROWSER_PATH ? { executablePath: process.env.VCT_BROWSER_PATH } : {});
 const page = await browser.newPage();
 const index = [];
 for (const j of jobs) {

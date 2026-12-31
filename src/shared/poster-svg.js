@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Renders poster-style SVG maps (the look of the in-game transit signs) from
-// network.json. Used by scripts/build-pdfs.mjs and scripts/build-social.mjs.
+// network.json, over the traced official map's whole-state copy
+// (public/basemap/coarse.json, written by npm run data). Used by
+// scripts/build-pdfs.mjs and scripts/build-social.mjs.
 import { offsetPolyline } from './geo.js';
 
 export const POSTER = {
@@ -19,8 +21,9 @@ const f = (n) => Math.round(n * 100) / 100;
 
 /**
  * @param {any} net network.json
- * @param {{ view:[number,number,number,number], width:number, height:number, focusLine?:string|null, labelStops?:boolean, labelDistricts?:boolean, dimOthers?:boolean, lineWidth?:number }} o
- *   view = [x0, y0, x1, y1] in poster units; width/height in px (or pt) of the output.
+ * @param {{ view:[number,number,number,number], width:number, height:number, base:any, focusLine?:string|null, labelStops?:boolean, labelDistricts?:boolean, dimOthers?:boolean, lineWidth?:number }} o
+ *   view = [x0, y0, x1, y1] in map units; width/height in px (or pt) of the output;
+ *   base = the traced official map's whole-state copy (public/basemap/coarse.json).
  */
 export function posterMapSvg(net, o) {
   const [x0, y0, x1, y1] = o.view;
@@ -35,11 +38,21 @@ export function posterMapSvg(net, o) {
   const out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${o.width}" height="${o.height}" viewBox="0 0 ${o.width} ${o.height}" font-family="Helvetica Neue, Helvetica, Arial, Liberation Sans, DejaVu Sans, sans-serif">`);
   out.push(`<defs><clipPath id="clip"><rect width="${o.width}" height="${o.height}"/></clipPath></defs><g clip-path="url(#clip)">`);
-  out.push(`<rect width="${o.width}" height="${o.height}" fill="${POSTER.land}"/>`);
-  for (const a of net.basemap.areas) out.push(`<path d="${ring(a.outer)}" fill="${POSTER.airport}"/>`);
-  for (const w of net.basemap.water) out.push(`<path fill-rule="evenodd" fill="${POSTER.water}" d="${[ring(w.outer), ...w.holes.map(ring)].join('')}"/>`);
-  // streets
-  const corridors = [...net.basemap.roads.map((r) => r.path), ...net.lines.filter((l) => l.mode === 'bus' || l.mode === 'mover').map((l) => l.path)];
+  // the sea, the land (lakes as holes) and the main roads, from the traced official map
+  out.push(`<rect width="${o.width}" height="${o.height}" fill="${POSTER.water}"/>`);
+  const unflat = (a) => { const r = []; for (let i = 0; i < a.length; i += 2) r.push([a[i], a[i + 1]]); return r; };
+  const inView = (r) => r.some(([x, y]) => x >= x0 - 40 && x <= x1 + 40 && y >= y0 - 40 && y <= y1 + 40);
+  for (const poly of o.base.land) {
+    const rings = poly.map(unflat);
+    if (inView(rings[0])) out.push(`<path fill-rule="evenodd" fill="${POSTER.land}" d="${rings.map(ring).join('')}"/>`);
+  }
+  for (const poly of o.base.urban) {
+    const rings = poly.map(unflat);
+    if (inView(rings[0])) out.push(`<path fill-rule="evenodd" fill="${POSTER.airport}" d="${rings.map(ring).join('')}"/>`);
+  }
+  // streets: the official map's main roads, and every street a bus or the Metro Mule runs along
+  const mainRoads = [...o.base.highway, ...o.base.major].map(unflat).filter(inView);
+  const corridors = [...mainRoads, ...net.lines.filter((l) => l.mode === 'bus' || l.mode === 'mover').map((l) => l.path)];
   const rw = Math.max(1.2, k * 1.1);
   out.push(`<g fill="none" stroke-linecap="round" stroke-linejoin="round">`);
   for (const c of corridors) out.push(`<polyline points="${pts(c)}" stroke="${POSTER.roadCasing}" stroke-width="${f(rw + 1.6)}"/>`);

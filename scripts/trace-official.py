@@ -1,0 +1,504 @@
+#!/usr/bin/env python3
+"""
+Trace Rockstar's official Leonida map into VCT map data.
+
+  python3 scripts/trace-official.py [--from <file or dir>] [--out data/official]
+
+Reads the official map image (pinned by SHA-256 below), sorts every pixel into
+land cover (sea, shallow water, sand, green, urban, road, rail), removes the
+printed labels, route shields and grid, and writes vector features in VCT map
+units to data/official/basemap.json. Nothing of the image itself is written.
+
+The output is committed, so the app build never needs Python. Rerunning this on
+the same image gives the same file byte for byte. Needs numpy, scipy, Pillow,
+opencv-python-headless and scikit-image (scripts/requirements-trace.txt).
+
+Map units: one unit is 5.1 image pixels; image pixel (6438, 6175) is unit
+(0, 0). See DATA.md ("The official map") for how the rest of the network is
+fitted onto these units.
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+import urllib.request
+
+import cv2
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+from skimage.morphology import skeletonize
+
+SOURCE = {
+    'name': 'Official Leonida map (Rockstar Games, released November 19, 2026), HD copy',
+    'url': 'https://assets.leonidaverse.com/tools/map-download/gta-6-map-leonida-rockstar-hd-v1.jpg',
+    'sha256': 'f299b854c50cf6285d5407fbe3f02bc2532b28825f7dc0bb2bde8fcc7b2eeff5',
+    'size': [11738, 16384],
+}
+SCALE = 5.1                       # image px per map unit
+ORIGIN = (6438.0, 6175.0)         # image px of map unit (0, 0)
+STEP = 2                          # work at half size: 2 image px per pixel here
+
+# 16 colour centres (OpenCV 8-bit Lab) found by k-means on the quarter-size image,
+# and what each one is on this map
+CENTRES = np.array([
+    [174.9, 100.3, 105.1], [138.6, 98.5, 136.8], [251.9, 127.1, 127.6], [170.1, 124.2, 122.2],
+    [188.6, 124.1, 122.2], [116.4, 125.3, 116.5], [82.3, 127.8, 124.7], [146.6, 104.5, 106.9],
+    [185.3, 103.9, 110.8], [164.6, 101.9, 103.0], [187.9, 126.2, 148.0], [151.4, 102.5, 131.7],
+    [210.8, 126.3, 123.6], [116.9, 100.3, 135.8], [36.7, 133.6, 120.5], [241.6, 119.2, 144.0],
+], np.float32)
+SEA, DEEP, SEA2, SHALLOW = 0, 7, 9, 8
+WATER = [0, 7, 8, 9]
+GREEN = [1, 11, 13]
+URBAN = [3, 4]
+SAND = [10]
+ROADISH = [12, 2]
+INK = [14, 15]
+DARK = [5, 6]
+
+
+def log(*a):
+    print(*a, file=sys.stderr)
+
+
+def load_image(src):
+    path = src
+    if src is None or os.path.isdir(src):
+        d = src or os.path.join('.cache', 'official')
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, os.path.basename(SOURCE['url']))
+        if not os.path.exists(path):
+            log('downloading', SOURCE['url'])
+            req = urllib.request.Request(SOURCE['url'], headers={'User-Agent': 'vct-trace'})
+            with urllib.request.urlopen(req, timeout=120) as r, open(path + '.part', 'wb') as f:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+            os.replace(path + '.part', path)
+    h = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    if h != SOURCE['sha256']:
+        sys.exit(f'{path}: SHA-256 {h} is not the pinned {SOURCE["sha256"]}')
+    Image.MAX_IMAGE_PIXELS = None
+    im = Image.open(path)
+    if list(im.size) != SOURCE['size']:
+        sys.exit(f'unexpected image size {im.size}')
+    return im
+
+
+def classify(rgb):
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    h, w = lab.shape[:2]
+    out = np.empty((h, w), np.uint8)
+    for y in range(0, h, 512):
+        blk = lab[y:y + 512].reshape(-1, 3)
+        d = ((blk[:, None, :] - CENTRES[None]) ** 2).sum(-1)
+        out[y:y + 512] = d.argmin(1).reshape(-1, w).astype(np.uint8)
+    return out
+
+
+def grid_mask(shape, light):
+    """The printed grid: lines every 1312 image px, from image px (1276, 968)."""
+    h, w = shape
+    g = np.zeros(shape, bool)
+    period = 1312 // STEP
+    for c in range(1276 // STEP, w, period):
+        g[:, max(0, c - 2):c + 3] = True
+    for r in range(968 // STEP, h, period):
+        g[max(0, r - 2):r + 3, :] = True
+    return g & light
+
+
+def rail_lines(im):
+    """Railways (thin dark red double lines), found at full size and pooled to working size."""
+    W, H = im.size
+    out = np.zeros((H // STEP, W // STEP), bool)
+    strip = 1024
+    for y in range(0, H, strip):
+        a = np.asarray(im.crop((0, y, W, min(H, y + strip)))).astype(np.int16)
+        R, G, B = a[..., 0], a[..., 1], a[..., 2]
+        m = (R - G > 25) & (R - B > 15) & (R < 200) & (G < 130)
+        h = (m.shape[0] // STEP) * STEP
+        w = (m.shape[1] // STEP) * STEP
+        pooled = m[:h, :w].reshape(h // STEP, STEP, w // STEP, STEP).any(axis=(1, 3))
+        out[y // STEP:y // STEP + pooled.shape[0], :pooled.shape[1]] = pooled
+    return out
+
+
+def clean(rgb, L, red):
+    """Classes with labels, shields and the grid filled in from their surroundings."""
+    a = rgb.astype(np.int16)
+    R, G, B = a[..., 0], a[..., 1], a[..., 2]
+    redish = red | ((R - G > 35) & (R - B > 25) & (R < 230) & (G < 150))
+    blobs = ndimage.binary_dilation(ndimage.binary_opening(redish, iterations=3), iterations=3)
+    rail = redish & ~blobs
+    shield = redish | ((B - G > 35) & (G < 140)) | ((B - G > 25) & (R < 60) & (G < 120))
+    light = np.isin(L, [2, 12, 8, 4]) | (a.sum(-1) > 520)
+    grid = grid_mask(L.shape, light)
+    ink = np.isin(L, [14]) | (np.isin(L, DARK) & ~rail)
+    barrier = ndimage.binary_closing(ink, iterations=2) | (ndimage.binary_dilation(ink, iterations=2) & ~light) | grid
+    holes = ndimage.binary_fill_holes(barrier) & ~barrier
+    lab, n = ndimage.label(holes)
+    idx = np.arange(1, n + 1)
+    area = ndimage.sum(np.ones_like(holes), lab, index=idx)
+    lightish = np.isin(L, [2, 15, 12]) | shield
+    frac = ndimage.mean(lightish, lab, index=idx)
+    keep = np.zeros(n + 1, bool)
+    keep[1:] = (area < 30000 * 4) & (frac > 0.55)
+    labels = ndimage.binary_dilation(ink | keep[lab] | np.isin(L, [15]) | (shield & ~rail), iterations=2)
+    near_lab = ndimage.distance_transform_edt(~labels) <= 28
+    unknown = labels | grid | np.isin(L, DARK + INK) | (near_lab & (L == DEEP))
+    ix = ndimage.distance_transform_edt(unknown, return_distances=False, return_indices=True)
+    return L[ix[0], ix[1]], labels, grid, rail
+
+
+# --------------------------------------------------------------- vectorising
+def to_units(pts):
+    p = np.asarray(pts, float) * STEP + STEP / 2.0
+    return (p - np.array(ORIGIN)) / SCALE
+
+
+def q(v):
+    """Round to 0.1 unit: about 0.7 m, finer than anything on screen."""
+    return float(np.round(v * 10) / 10)
+
+
+def ring(c, eps):
+    """An OpenCV contour as a smoothed, simplified ring in map units."""
+    pts = c[:, 0, :].astype(float)
+    if len(pts) >= 7:
+        k = 5
+        pad = np.r_[pts[-(k // 2):], pts, pts[:k // 2]]
+        ker = np.ones(k) / k
+        pts = np.c_[np.convolve(pad[:, 0], ker, 'valid'), np.convolve(pad[:, 1], ker, 'valid')]
+    approx = cv2.approxPolyDP(pts.astype(np.float32).reshape(-1, 1, 2), eps, True)[:, 0, :]
+    if len(approx) < 3:
+        return None
+    u = to_units(approx)
+    return [[q(x), q(y)] for x, y in u]
+
+
+def polygons(mask, min_area, min_hole, eps):
+    """Outer rings with their holes, largest first."""
+    m = mask.astype(np.uint8)
+    cs, hier = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    out = []
+    if hier is None:
+        return out
+    hier = hier[0]
+    for i, c in enumerate(cs):
+        if hier[i][3] != -1:
+            continue
+        a = cv2.contourArea(c)
+        if a < min_area:
+            continue
+        outer = ring(c, eps)
+        if not outer:
+            continue
+        holes = []
+        j = hier[i][2]
+        while j != -1:
+            if cv2.contourArea(cs[j]) >= min_hole:
+                h = ring(cs[j], eps)
+                if h:
+                    holes.append(h)
+            j = hier[j][0]
+        out.append((a, {'outer': outer, 'holes': holes}))
+    out.sort(key=lambda t: -t[0])
+    return [p for _, p in out]
+
+
+def tidy(mask, close=1, open_=1):
+    if close:
+        mask = ndimage.binary_closing(mask, iterations=close)
+    if open_:
+        mask = ndimage.binary_opening(mask, iterations=open_)
+    return mask
+
+
+# ------------------------------------------------------------------- roads
+NB = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+
+
+def skeleton_paths(skel):
+    """Split a one-pixel skeleton into paths between ends and junctions."""
+    sk = skel.astype(np.uint8)
+    deg = cv2.filter2D(sk, -1, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT) - sk
+    deg = deg * sk
+    node = (sk == 1) & (deg != 2)
+    h, w = sk.shape
+    seen = np.zeros_like(sk, bool)
+    paths = []
+    ys, xs = np.nonzero(node)
+
+    def nbrs(y, x):
+        for dy, dx in NB:
+            yy, xx = y + dy, x + dx
+            if 0 <= yy < h and 0 <= xx < w and sk[yy, xx]:
+                yield yy, xx
+
+    used_edge = set()
+    for y0, x0 in zip(ys, xs):
+        for y1, x1 in nbrs(y0, x0):
+            key = (min((y0, x0), (y1, x1)), max((y0, x0), (y1, x1)))
+            if key in used_edge:
+                continue
+            path = [(y0, x0)]
+            py, px = y0, x0
+            cy, cx = y1, x1
+            while True:
+                used_edge.add((min((py, px), (cy, cx)), max((py, px), (cy, cx))))
+                path.append((cy, cx))
+                if node[cy, cx]:
+                    break
+                seen[cy, cx] = True
+                nxt = [(yy, xx) for yy, xx in nbrs(cy, cx) if (yy, xx) != (py, px) and not (seen[yy, xx] and not node[yy, xx])]
+                if not nxt:
+                    break
+                py, px = cy, cx
+                cy, cx = nxt[0]
+            paths.append(path)
+    # loops with no node at all
+    rest = (sk == 1) & ~seen & ~node
+    lab, n = ndimage.label(rest, structure=np.ones((3, 3)))
+    for k in range(1, n + 1):
+        yy, xx = np.nonzero(lab == k)
+        if len(yy) < 12:
+            continue
+        start = (yy[0], xx[0])
+        path = [start]
+        prev = None
+        cur = start
+        for _ in range(len(yy) + 1):
+            nxt = [p for p in nbrs(*cur) if p != prev and lab[p] == k and p not in path[-3:]]
+            if not nxt:
+                break
+            prev, cur = cur, nxt[0]
+            if cur == start:
+                path.append(cur)
+                break
+            path.append(cur)
+        paths.append(path)
+    return paths
+
+
+def road_network(rgb, C, labels, grid, water):
+    a = rgb.astype(np.int16)
+    mx, mn = a.max(-1), a.min(-1)
+    G = a[..., 1]
+    Y = (0.3 * a[..., 0] + 0.59 * a[..., 1] + 0.11 * a[..., 2]).astype(np.float32)
+    bright = (mx >= 196) & (mx - mn <= 40) & (G >= 185)
+    se = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    top = Y - cv2.morphologyEx(Y, cv2.MORPH_OPEN, se)
+    thin = (top > 22) & (mx - mn <= 48) & (mx >= 150)
+    road = (bright | thin) & ~labels & ~grid
+    road &= ~(water & ~bright)          # light water is not a road; a white bridge over water is
+    road = ndimage.binary_opening(road, structure=np.ones((2, 2)))
+    white = mn >= 228
+    dt = ndimage.distance_transform_edt(road)
+    skel = skeletonize(road)
+    paths = skeleton_paths(skel)
+    # drop short spurs and specks
+    ends = {}
+    for i, p in enumerate(paths):
+        for e in (p[0], p[-1]):
+            ends[e] = ends.get(e, 0) + 1
+    out = []
+    for p in paths:
+        n = len(p)
+        dangling = ends.get(p[0], 0) == 1 or ends.get(p[-1], 0) == 1
+        if n < 6 or (dangling and n < 14):
+            continue
+        arr = np.array(p)
+        width = float(np.median(dt[arr[:, 0], arr[:, 1]])) * 2 * STEP / SCALE   # map units
+        wfrac = float(white[arr[:, 0], arr[:, 1]].mean())
+        out.append((arr[:, ::-1].astype(float), width, wfrac))
+    return out, road
+
+
+def bridge_gaps(paths, masked, max_gap=70):
+    """Join road ends across label or grid gaps when both ends point at each other."""
+    ends = []
+    for i, (p, w, f) in enumerate(paths):
+        if len(p) < 8:
+            continue
+        for at_start in (True, False):
+            seg = p[:8] if at_start else p[-8:][::-1]
+            d = seg[0] - seg[-1]
+            n = np.hypot(*d)
+            if n == 0:
+                continue
+            ends.append((i, at_start, seg[0], d / n))
+    if not ends:
+        return []
+    pts = np.array([e[2] for e in ends])
+    from scipy.spatial import cKDTree
+    tree = cKDTree(pts)
+    joins = []
+    used = set()
+    for a, (i, sa, pa, da) in enumerate(ends):
+        if a in used:
+            continue
+        best = None
+        for b in tree.query_ball_point(pa, max_gap):
+            if b == a or b in used:
+                continue
+            j, sb, pb, db = ends[b]
+            if j == i:
+                continue
+            gap = pb - pa
+            L = np.hypot(*gap)
+            if L < 1.5:
+                continue
+            g = gap / L
+            if g @ da < 0.94 or -(g @ db) < 0.94:
+                continue
+            # a long gap must run through masked (label or grid) pixels; a short one may be anywhere
+            k = max(2, int(L))
+            line = (pa[None] + gap[None] * (np.arange(k + 1)[:, None] / k)).round().astype(int)
+            inside = masked[np.clip(line[:, 1], 0, masked.shape[0] - 1), np.clip(line[:, 0], 0, masked.shape[1] - 1)].mean()
+            if L > 14 and inside < 0.6:
+                continue
+            score = L * (2 - g @ da - (-(g @ db)))
+            if best is None or score < best[0]:
+                best = (score, b, pb, min(paths[i][1], paths[j][1]), min(paths[i][2], paths[j][2]))
+        if best:
+            used.add(a)
+            used.add(best[1])
+            joins.append((np.array([pa, best[2]]), best[3], best[4]))
+    return joins
+
+
+def simplify_line(p, eps):
+    """Smooth out the skeleton's pixel steps (a Gaussian over a few pixels, ends kept), then simplify."""
+    if len(p) > 4:
+        sig = 1.6
+        r = 4
+        ker = np.exp(-0.5 * (np.arange(-r, r + 1) / sig) ** 2)
+        n = len(p)
+        sm = np.empty_like(p)
+        for i in range(n):
+            lo, hi = max(0, i - r), min(n, i + r + 1)
+            w = ker[lo - i + r:hi - i + r]
+            # near an end the window shrinks symmetrically, so the end itself stays put
+            half = min(i - lo, hi - 1 - i)
+            lo2, hi2 = i - half, i + half + 1
+            w = ker[lo2 - i + r:hi2 - i + r]
+            sm[i] = (p[lo2:hi2] * w[:, None]).sum(0) / w.sum()
+        p = sm
+    ap = cv2.approxPolyDP(p.astype(np.float32).reshape(-1, 1, 2), eps, False)[:, 0, :]
+    u = to_units(ap)
+    return [[q(x), q(y)] for x, y in u]
+
+
+def road_class(width, wfrac):
+    # interstates and their ramps: white along almost all their length, and wide
+    if wfrac > 0.8 and width >= 1.8:
+        return 'highway'
+    if width >= 1.6:
+        return 'major'
+    return 'minor'
+
+
+# --------------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--from', dest='src')
+    ap.add_argument('--out', default='data/official')
+    ap.add_argument('--debug')
+    args = ap.parse_args()
+    im = load_image(args.src)
+    log('resizing')
+    rgb = np.asarray(im.resize((im.width // STEP, im.height // STEP), Image.BOX))
+    log('classifying', rgb.shape)
+    L = classify(rgb)
+    log('rail')
+    red = rail_lines(im)
+    log('cleaning')
+    C, labels, grid, rail = clean(rgb, L, red)
+    # frame furniture printed on the sea (legend, compass, seal, title): sea, and masked
+    for x0, y0, x1, y1 in FURNITURE:
+        sl = (slice(int(y0 / STEP), int(y1 / STEP)), slice(int(x0 / STEP), int(x1 / STEP)))
+        C[sl] = SEA
+        labels[sl] = True
+        rail[sl] = False
+    water = np.isin(C, WATER)
+    water = tidy(water, 1, 1)
+    land = ~water
+    land = ndimage.binary_opening(land, iterations=1)
+    lab, n = ndimage.label(land)
+    sizes = ndimage.sum(land, lab, index=np.arange(1, n + 1))
+    keep = np.zeros(n + 1, bool)
+    keep[1:] = sizes >= 12
+    land = keep[lab]
+    log('land components', int(keep.sum()))
+    eps = 0.45
+    feats = {}
+    feats['land'] = polygons(land, 12, 10, eps)
+    shallow = np.isin(C, [SHALLOW]) & ~land
+    shallow = tidy(shallow, 2, 2)
+    feats['shallow'] = polygons(shallow, 60, 40, 0.8)
+    deep = np.isin(C, [DEEP]) & ~land
+    deep = tidy(deep, 2, 3)
+    feats['deep'] = polygons(deep, 400, 200, 1.2)
+    sand = np.isin(C, SAND) & land
+    sand = tidy(sand, 1, 1)
+    feats['sand'] = polygons(sand, 10, 10, eps)
+    green = np.isin(C, GREEN) & land
+    green = tidy(green, 2, 1)
+    feats['green'] = polygons(green, 20, 30, eps)
+    # built-up land: the grey of streets and blocks; closing joins blocks across streets,
+    # and small patches (light road verges in the country) are dropped
+    urban = np.isin(C, URBAN) & land
+    urban = tidy(urban, 3, 2)
+    feats['urban'] = polygons(urban, 150, 80, 0.6)
+    log('polygons', {k: len(v) for k, v in feats.items()})
+    log('roads')
+    paths, roadmask = road_network(rgb, C, labels, grid, water)
+    masked = labels | grid
+    joins = bridge_gaps(paths, masked)
+    roads = {'highway': [], 'major': [], 'minor': []}
+    for p, wd, wf in list(paths) + joins:
+        line = simplify_line(p, 0.9)
+        if len(line) >= 2:
+            roads[road_class(wd, wf)].append(line)
+    log('roads', {k: len(v) for k, v in roads.items()}, 'joins', len(joins))
+    rail_m = ndimage.binary_closing(rail, iterations=2) & ~labels
+    rpaths = skeleton_paths(skeletonize(rail_m))
+    rails = []
+    for p in rpaths:
+        if len(p) >= 10:
+            line = simplify_line(np.array(p)[:, ::-1].astype(float), 0.6)
+            if len(line) >= 2:
+                rails.append(line)
+    log('rail paths', len(rails))
+    out = {
+        '_comment': 'Traced by scripts/trace-official.py from the official Leonida map. Map units: 1 unit = 5.1 image px, unit (0, 0) = image px (6438, 6175). Polygons are {outer, holes}; lines are point lists. Do not edit by hand.',
+        'source': {k: SOURCE[k] for k in ('name', 'url', 'sha256')},
+        'units': {'scale': SCALE, 'origin': list(ORIGIN)},
+        'land': feats['land'], 'shallow': feats['shallow'], 'deep': feats['deep'],
+        'sand': feats['sand'], 'green': feats['green'], 'urban': feats['urban'],
+        'roads': roads, 'rail': rails,
+    }
+    os.makedirs(args.out, exist_ok=True)
+    path = os.path.join(args.out, 'basemap.json')
+    with open(path, 'w') as f:
+        json.dump(out, f, separators=(',', ':'))
+        f.write('\n')
+    log('wrote', path, os.path.getsize(path), 'bytes')
+    if args.debug:
+        np.savez_compressed(args.debug, C=C, labels=labels, grid=grid, rail=rail, road=roadmask, land=land)
+
+
+# legend box, compass, state seal and title, in image px: printed on the sea
+FURNITURE = [
+    (560, 440, 2440, 2820),        # legend
+    (1300, 10850, 2350, 12250),    # compass rose
+    (8780, 12900, 10450, 14600),   # seal
+    (8100, 14400, 11160, 15700),   # "The Great State of Leonida"
+]
+
+if __name__ == '__main__':
+    main()

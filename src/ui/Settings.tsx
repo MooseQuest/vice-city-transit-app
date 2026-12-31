@@ -97,6 +97,7 @@ export function Settings({ route }: { route: Route }) {
           ))}
         </div>
         {style === 'game' && <p class="fineprint">Game map is our own take on a video game pause map: textured ground, sandy coasts, deep water and bold district names. It is not taken from the game.</p>}
+        {style === 'official' && <p class="fineprint">The official Leonida map, as Rockstar Games released it. The map and its labels are Rockstar's; the lines, stops and places on it are ours.</p>}
         <label class="toggle" ref={holidayRef}>
           <input
             type="checkbox"

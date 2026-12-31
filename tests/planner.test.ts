@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import networkJson from '../src/generated/network.json';
 import { Planner, skipFareFor, walkMinutes } from '../src/lib/planner';
-import type { Endpoint, Network } from '../src/lib/types';
+import type { Endpoint, Network, Pt } from '../src/lib/types';
 
 const net = networkJson as unknown as Network;
 const planner = new Planner(net);
@@ -12,6 +12,17 @@ const place = (id: string): Endpoint => {
 const district = (id: string): Endpoint => {
   const d = net.districts.find((x) => x.id === id)!;
   return { kind: 'district', id, name: d.name, pos: d.at };
+};
+/** A short stretch along the Port Causeway, where its name is set on the map. */
+const causeway = (): [Pt, Pt] => {
+  const n = net.basemap.names.find((x) => x.name === 'Port Causeway')!;
+  const a = (n.angle * Math.PI) / 180;
+  return [[n.at[0] - Math.cos(a) * 8, n.at[1] - Math.sin(a) * 8], [n.at[0] + Math.cos(a) * 8, n.at[1] + Math.sin(a) * 8]];
+};
+/** Straight across the middle of Catalan Bay, where its name is. */
+const openBay = (): [Pt, Pt] => {
+  const w = net.basemap.waterNames.find((x) => x.name === 'Catalan Bay')!;
+  return [[w.at[0], w.at[1] - 22], [w.at[0], w.at[1] + 22]];
 };
 
 describe('planner', () => {
@@ -103,8 +114,10 @@ describe('walking', () => {
   it('treats causeways as walkable', () => {
     const a = net.districts.find((d) => d.id === 'town-square')!.at;
     expect(planner.isWalkablePoint(a)).toBe(true);
-    expect(planner.canWalk([450, 320], [485, 313])).toBe(true); // along the Rialto Causeway
-    expect(planner.canWalk([560, 330], [560, 380])).toBe(false); // open bay
+    const [c0, c1] = causeway();
+    expect(planner.canWalk(c0, c1)).toBe(true); // along the Port Causeway
+    const [b0, b1] = openBay();
+    expect(planner.canWalk(b0, b1)).toBe(false); // across Catalan Bay
   });
 });
 
@@ -153,9 +166,9 @@ describe('walks in a trip', () => {
   });
 
   it('finds a walk around the water', () => {
-    const r = planner.walkRoute([450, 320], [485, 313], 4000);
+    const r = planner.walkRoute(...causeway(), 4000);
     expect(r?.path).toHaveLength(2); // straight along the causeway
-    expect(planner.walkRoute([560, 330], [560, 380], 400)).toBeNull(); // straight across is wet, and around is too far
+    expect(planner.walkRoute(...openBay(), 400)).toBeNull(); // straight across is wet, and around is too far
   });
 });
 
@@ -179,7 +192,8 @@ describe('multimodal trips', () => {
 
   it('walks between stations of different modes', () => {
     // Keys Loop at Salton to the Amloco train at Vice City Central: one walk of about 560 m between them
-    const it = planner.plan(stop('rb-hamlet'), stop('st-breakwater-quarry'))[0];
+    // (walking the whole way can be quicker than waiting for the train: the first trip that rides)
+    const it = planner.plan(stop('rb-hamlet'), stop('st-breakwater-quarry')).find((x) => x.lineIds.length)!;
     expect(it.lineIds).toEqual(['KL', 'AMLOCO']);
     const walks = it.legs.filter((l) => l.kind === 'walk');
     expect(walks).toHaveLength(1);

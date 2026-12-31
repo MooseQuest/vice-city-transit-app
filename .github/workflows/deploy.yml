@@ -36,6 +36,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: Rockstar's map as tiles, for the Official map style
+        # The image is pinned by SHA-256 (scripts/trace-official.py). If it cannot
+        # be fetched, the site builds without that one style rather than failing.
+        continue-on-error: true
+        run: |
+          python3 -m venv /tmp/tiles-venv
+          /tmp/tiles-venv/bin/pip install --disable-pip-version-check -q -r scripts/requirements-tiles.txt
+          /tmp/tiles-venv/bin/python scripts/build-official-tiles.py
       - name: Build data, PDF maps, images and site
         run: |
           npm run data

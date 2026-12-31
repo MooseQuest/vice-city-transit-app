@@ -8,6 +8,8 @@ export const PROD_HOSTS = ['vicecity.moosequest.app'];
 export const SUPPORT_EMAIL = 'support@moosequest.net';
 export const REPO_URL = 'https://github.com/MooseQuest/vice-city-transit-app';
 export const APP_VERSION: string = __APP_VERSION__;
+/** Rockstar's official map as tiles, when this build has them (scripts/build-official-tiles.py) */
+export const OFFICIAL_TILES = __OFFICIAL_TILES__;
 
 export const POSTHOG_KEY: string = import.meta.env.VITE_POSTHOG_KEY || '';
 export const POSTHOG_HOST: string = import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com';

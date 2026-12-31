@@ -20,9 +20,16 @@ registered trademarks of Take-Two Interactive Software, Inc. They are
 used here only to describe the game this guide is about.
 
 VCT is free to use, carries no ads and sells nothing, in line with
-Rockstar's non-commercial fan content policy. The map drawings are
-simplified illustrations made for this project from in-game observation;
-no game files or game artwork are included.
+Rockstar's non-commercial fan content policy. No game files are included.
+
+The map is based on the official Leonida map Rockstar Games released on
+November 19, 2026. The Official map style shows that map as released,
+credited to Rockstar Games on the map; it is Rockstar's artwork, is not
+covered by this project's licenses, and is not stored in this repository
+(the site build makes its tiles, `scripts/build-official-tiles.py`). VCT's
+other map styles are drawings made for this project: the land, water,
+sand, green and built-up areas and roads in `data/official/basemap.json`
+are traced from Rockstar's map by `scripts/trace-official.py`.
 
 ## Telemetry and tracking disclosure
 

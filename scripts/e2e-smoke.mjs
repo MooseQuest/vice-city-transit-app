@@ -288,48 +288,71 @@ await check('the what\'s-new card shows during its five days and stays closed', 
   // WebKit notes on each new page load that the page is not cross-origin isolated
 }, /not cross-origin isolated/i);
 
-await check('coast detail in every style, and the game map style', desktop, async (p) => {
+await check('the official Leonida map, traced, in every style; the game map; and Rockstar\'s own map', desktop, async (p) => {
   const base_ = () =>
     p.evaluate(() => {
       const n = (sel) => document.querySelectorAll(sel).length;
+      const shown = (sel) => [...document.querySelectorAll(sel)].filter((e) => getComputedStyle(e).display !== 'none').length;
       const land = document.querySelector('path.m-land');
       const label = document.querySelector('.m-label span');
       return {
         style: document.querySelector('.map')?.getAttribute('data-style'),
+        zoom: Number(document.querySelector('.map')?.getAttribute('data-zoom')),
         water: n('path.m-water'),
-        shore: n('path.m-shore'),
-        shallows: n('path.m-shallow'),
-        clipped: n('path.m-shallow[clip-path="url(#m-water-clip)"]'),
-        clipUses: n('clipPath#m-water-clip use'),
-        coastline: n('path.m-coastline'),
-        beaches: n('path.m-beach'),
-        surf: n('path.m-surf'),
-        surfClipped: n('path.m-surf[clip-path="url(#m-water-clip)"]'),
+        land: n('path.m-land'),
+        green: n('path.m-green'),
+        urban: n('path.m-urban'),
+        sand: n('path.m-sand'),
+        shallow: n('path.m-shallow-area'),
+        // far out the coastline is the land's own outline; close in, the tiles draw it apart
+        coastline: n('path.m-coastline') + n('path.m-land-coarse'),
+        highway: n('path.m-rd-highway'),
+        major: n('path.m-rd-major'),
+        minorShown: shown('path.m-rd-minor'),
         deep: n('path.m-deep'),
+        surf: n('path.m-surf'),
         waterNames: [...document.querySelectorAll('.m-label-water span')].map((e) => e.textContent),
         roadNames: n('.m-label-road'),
         features: n('.m-feature-wrap'),
-        landShown: land ? getComputedStyle(land).display !== 'none' : false,
-        landFill: land ? getComputedStyle(land).fill : '',
+        landFill: land ? land.style.fill || '' : '',
         terrain: n('pattern#m-terrain circle'),
         caps: label ? getComputedStyle(label).textTransform : '',
+        image: n('.m-official-tiles img'),
+        credit: document.querySelector('.leaflet-control-attribution')?.textContent || '',
+        landPane: (() => { const el = document.querySelector('.leaflet-land-pane'); return el ? getComputedStyle(el).display : ''; })(),
       };
     });
   await p.goto(base + '/#/settings');
-  await p.waitForSelector('path.m-water');
+  await p.waitForSelector('path.m-land', { state: 'attached' });
   let b = await base_();
-  // the shore, shallows and shoreline follow the coast lines (where water meets land), the surf follows the beaches
-  if (!b.water || !b.shore || b.coastline !== b.shore || b.shallows !== b.shore * 3 || b.clipped !== b.shallows || b.clipUses !== b.water) throw new Error(`coast layers missing: ${JSON.stringify(b)}`);
-  if (!b.beaches || b.surf !== b.beaches || b.surfClipped !== b.surf || !b.deep) throw new Error(`beaches or depth missing: ${JSON.stringify(b)}`);
+  // the whole state far out: land, green, built-up land, sand, shallows, a shoreline, the main roads, depth and surf
+  if (!b.water || !b.land || !b.green || !b.urban || !b.sand || !b.shallow || !b.coastline || !b.highway || !b.major || !b.deep || b.surf < 10) throw new Error(`official map layers missing: ${JSON.stringify(b)}`);
   if (!b.waterNames.includes('Catalan Bay') || !b.waterNames.includes('Atlantic Ocean') || b.roadNames < 10 || b.features < 20) throw new Error(`map names or features missing: ${JSON.stringify(b)}`);
-  if (b.landShown) throw new Error('the game texture shows outside the game style');
+  if (b.landFill.includes('m-terrain')) throw new Error('the game texture shows outside the game style');
+  // closer in, the full trace comes in tiles, side streets and all
+  await p.mouse.move(900, 450);
+  for (let i = 0; i < 6 && b.zoom < 1.5; i++) { await p.mouse.wheel(0, -200); await p.waitForTimeout(500); b = await base_(); }
+  await p.waitForFunction(() => [...document.querySelectorAll('path.m-rd-minor')].some((e) => getComputedStyle(e).display !== 'none'), null, { timeout: 8000 });
   await p.click('.style-grid [role=radio]:has-text("Game map")');
   await p.waitForSelector('.map[data-style="game"]');
   await p.waitForSelector('text=It is not taken from the game.');
   b = await base_();
-  if (!b.landShown || !b.landFill.includes('m-terrain') || b.terrain < 50 || b.caps !== 'uppercase') throw new Error(`game style not drawn: ${JSON.stringify(b)}`);
-  // the map's style button steps through all four and back
-  for (const want of ['maps', 'poster', 'dark', 'game']) {
+  if (!b.landFill.includes('m-terrain') || b.terrain < 50 || b.caps !== 'uppercase') throw new Error(`game style not drawn: ${JSON.stringify(b)}`);
+  // Rockstar's own map, when the build has its tiles: the image, its credit, and our map out of the way
+  const official = await p.$('.style-grid [role=radio]:has-text("Official map")');
+  if (official) {
+    await official.click();
+    await p.waitForSelector('.map[data-style="official"]');
+    await p.waitForSelector('.m-official-tiles img', { state: 'attached', timeout: 8000 });
+    await p.waitForSelector('text=The map and its labels are Rockstar\'s');
+    b = await base_();
+    if (!b.credit.includes('Rockstar Games') || b.landPane !== 'none') throw new Error(`official map style not drawn: ${JSON.stringify(b)}`);
+    await p.click('.style-grid [role=radio]:has-text("Standard")');
+  }
+  // the map's style button steps through them all and back
+  const styles = ['maps', 'poster', 'dark', 'game', ...(official ? ['official'] : [])];
+  await p.click('.style-grid [role=radio]:has-text("' + (official ? 'Official map' : 'Game map') + '")');
+  for (const want of styles) {
     await p.click('.map-tool');
     const got = await p.getAttribute('.map', 'data-style');
     if (got !== want) throw new Error(`style button went to ${got}, expected ${want}`);
@@ -354,16 +377,16 @@ await check('a travel mode that is off is called out and turned back on', deskto
   // WebKit notes on each new page load that the page is not cross-origin isolated
 }, /not cross-origin isolated/i);
 
-await check('Leonida beyond the poster: towns, regional lines and stations, and trips there', desktop, async (p) => {
+await check('Leonida beyond Vice City: towns, regional lines and stations, and trips there', desktop, async (p) => {
   await p.goto(base + '/');
-  await p.waitForSelector('path.m-water', { state: 'attached' });
+  await p.waitForSelector('path.m-land', { state: 'attached' });
   const seen = await p.evaluate(() => ({
     towns: document.querySelectorAll('.m-label-town').length,
     offLines: document.querySelectorAll('path.m-line-off').length,
     regionalStops: document.querySelectorAll('.m-station-regional').length,
-    traced: document.querySelectorAll('path.m-traced').length,
+    land: document.querySelectorAll('path.m-land').length,
   }));
-  if (seen.towns < 15 || seen.offLines !== 3 || seen.regionalStops < 5 || seen.traced !== 1) throw new Error(`Leonida not drawn: ${JSON.stringify(seen)}`);
+  if (seen.towns < 15 || seen.offLines !== 3 || seen.regionalStops < 5 || !seen.land) throw new Error(`Leonida not drawn: ${JSON.stringify(seen)}`);
   // zoomed all the way out, the county names show
   for (let i = 0; i < 6; i++) { await p.click('.leaflet-control-zoom-out'); await p.waitForTimeout(250); }
   await p.waitForSelector('.m-zoomed-out .m-label-county:not(.m-declutter) span', { timeout: 5000 });

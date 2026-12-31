@@ -1,355 +1,90 @@
 {
- "_comment": "Hand-traced decoration: bridges/causeways not already drawn by a transit line, the airport apron, and open ocean beyond the edges of the poster. Poster units.",
+ "_comment": "Hand-traced named highways, bridges and causeways not already drawn by a transit line (their names on the map, and causeways a rider can walk). Poster units: npm run data fits them onto the official map.",
  "roads": [
   {
    "name": "Gloriana Key Bridge",
    "kind": "bridge",
    "path": [
-    [
-     452,
-     717
-    ],
-    [
-     500,
-     712
-    ],
-    [
-     560,
-     704
-    ],
-    [
-     598,
-     698
-    ]
+    [452, 717],
+    [500, 712],
+    [560, 704],
+    [598, 698]
    ]
   },
   {
    "name": "Port Causeway",
    "kind": "bridge",
    "path": [
-    [
-     585,
-     590
-    ],
-    [
-     588,
-     640
-    ],
-    [
-     592,
-     700
-    ]
+    [585, 590],
+    [588, 640],
+    [592, 700]
    ]
   },
   {
    "name": "Tequesta Retreat Bridge",
    "kind": "bridge",
    "path": [
-    [
-     372,
-     640
-    ],
-    [
-     400,
-     642
-    ],
-    [
-     418,
-     644
-    ]
+    [372, 640],
+    [400, 642],
+    [418, 644]
    ]
   },
   {
    "name": "Starfish Island Bridge",
    "kind": "bridge",
    "path": [
-    [
-     525,
-     452
-    ],
-    [
-     540,
-     438
-    ],
-    [
-     556,
-     428
-    ]
+    [525, 452],
+    [540, 438],
+    [556, 428]
    ]
   },
   {
    "name": "Leaf Links Bridge",
    "kind": "bridge",
    "path": [
-    [
-     470,
-     186
-    ],
-    [
-     480,
-     165
-    ],
-    [
-     492,
-     148
-    ]
+    [470, 186],
+    [480, 165],
+    [492, 148]
    ]
   },
   {
    "name": "Waxman Spur",
    "kind": "road",
    "path": [
-    [
-     507,
-     445
-    ],
-    [
-     505,
-     480
-    ],
-    [
-     503,
-     520
-    ]
+    [507, 445],
+    [505, 480],
+    [503, 520]
    ]
   },
   {
    "name": "Mainline",
    "kind": "highway",
    "path": [
-    [
-     300,
-     14
-    ],
-    [
-     318,
-     90
-    ],
-    [
-     330,
-     140
-    ],
-    [
-     345,
-     180
-    ],
-    [
-     352,
-     212
-    ]
+    [300, 14],
+    [318, 90],
+    [330, 140],
+    [345, 180],
+    [352, 212]
    ]
   },
   {
    "name": "Airport Expressway",
    "kind": "highway",
    "path": [
-    [
-     16,
-     300
-    ],
-    [
-     90,
-     330
-    ],
-    [
-     150,
-     338
-    ],
-    [
-     200,
-     322
-    ]
+    [16, 300],
+    [90, 330],
+    [150, 338],
+    [200, 322]
    ]
   },
   {
    "name": "South Dixie",
    "kind": "highway",
    "path": [
-    [
-     240,
-     834
-    ],
-    [
-     215,
-     880
-    ],
-    [
-     190,
-     940
-    ],
-    [
-     170,
-     1006
-    ]
-   ]
-  }
- ],
- "areas": [
-  {
-   "name": "VCIA",
-   "kind": "airport",
-   "outer": [
-    [
-     16,
-     548
-    ],
-    [
-     150,
-     552
-    ],
-    [
-     196,
-     566
-    ],
-    [
-     200,
-     650
-    ],
-    [
-     190,
-     760
-    ],
-    [
-     16,
-     760
-    ]
-   ]
-  }
- ],
- "waterExtensions": [
-  {
-   "name": "Atlantic (gap between the poster frame and the open sea)",
-   "outer": [
-    [
-     826,
-     -400
-    ],
-    [
-     826,
-     388
-    ],
-    [
-     825.3,
-     387.3
-    ],
-    [
-     824.7,
-     386.7
-    ],
-    [
-     824.7,
-     351.3
-    ],
-    [
-     823.3,
-     348.0
-    ],
-    [
-     822.7,
-     287.3
-    ],
-    [
-     821.3,
-     284.0
-    ],
-    [
-     820.7,
-     239.3
-    ],
-    [
-     819.3,
-     236.0
-    ],
-    [
-     818.7,
-     187.3
-    ],
-    [
-     817.3,
-     184.0
-    ],
-    [
-     816.7,
-     143.3
-    ],
-    [
-     815.3,
-     140.0
-    ],
-    [
-     814.7,
-     99.3
-    ],
-    [
-     813.3,
-     96.0
-    ],
-    [
-     812.7,
-     42.7
-    ],
-    [
-     811.3,
-     39.3
-    ],
-    [
-     810.7,
-     21.3
-    ],
-    [
-     808.7,
-     16.7
-    ],
-    [
-     806.7,
-     15.3
-    ],
-    [
-     806.7,
-     -400
-    ]
-   ]
-  },
-  {
-   "name": "Atlantic (east of poster)",
-   "outer": [
-    [
-     825,
-     -400
-    ],
-    [
-     1400,
-     -400
-    ],
-    [
-     1400,
-     1500
-    ],
-    [
-     825,
-     1500
-    ]
-   ]
-  },
-  {
-   "name": "Bay (south of poster)",
-   "outer": [
-    [
-     470,
-     1007
-    ],
-    [
-     826,
-     1007
-    ],
-    [
-     826,
-     1500
-    ],
-    [
-     470,
-     1500
-    ]
+    [240, 834],
+    [215, 880],
+    [190, 940],
+    [170, 1006]
    ]
   }
  ]

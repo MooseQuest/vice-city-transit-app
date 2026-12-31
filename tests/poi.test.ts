@@ -6,7 +6,8 @@ import { endpointFromRef, planner } from '../src/lib/net';
 import { isPoi, POI_CATEGORIES, poiBadges, poiClosed } from '../src/lib/poi';
 import { search } from '../src/lib/search';
 import type { Network, Place } from '../src/lib/types';
-import { chapterFromNote, fitTransform } from '../scripts/import-pois.mjs';
+import { chapterFromNote } from '../scripts/import-pois.mjs';
+import { gameToMap, posterToMap } from '../scripts/official.mjs';
 
 const net = networkJson as unknown as Network;
 const pois = net.places.filter(isPoi);
@@ -60,7 +61,8 @@ describe('in-game places data', () => {
   it('keeps every place on the map, on land, with a sane chapter', () => {
     const g = net.walkGrid;
     const walkable = (x: number, y: number) => {
-      const cx = Math.floor(x / g.cell), cy = Math.floor(y / g.cell);
+      const cx = Math.floor((x - g.x0) / g.cell), cy = Math.floor((y - g.y0) / g.cell);
+      if (cy < 0 || cy >= g.h || cx < 0 || cx >= g.w) return false;
       let pos = 0, v = 1;
       for (const n of g.rows[cy].split('.').map(Number)) {
         if (cx < pos + n) return v === 1;
@@ -70,27 +72,21 @@ describe('in-game places data', () => {
       return false;
     };
     const ids = new Set<string>();
-    const [[rx0, ry0], [rx1, ry1]] = net.region.bounds;
+    const [[bx0, by0], [bx1, by1]] = net.bounds;
     let beyond = 0;
     for (const p of pois) {
       expect(ids.has(p.id), p.id).toBe(false);
       ids.add(p.id);
-      const inPoster = p.at[0] >= 0 && p.at[0] <= 840 && p.at[1] >= 0 && p.at[1] <= 1020;
-      if (inPoster) {
-        // inside the traced poster, every place stands on land
-        expect(walkable(p.at[0], p.at[1]), `${p.id} is in the water`).toBe(true);
-      } else {
-        // beyond it, within Leonida (there is no coastline there to check against)
-        beyond++;
-        expect(p.at[0] >= rx0 && p.at[0] <= rx1 && p.at[1] >= ry0 && p.at[1] <= ry1, `${p.id} is outside Leonida`).toBe(true);
-      }
+      // the official map's coastline covers the whole state: every place stands on land (or a road or pier)
+      expect(walkable(p.at[0], p.at[1]), `${p.id} is in the water`).toBe(true);
+      if (p.at[0] < bx0 || p.at[0] > bx1 || p.at[1] < by0 || p.at[1] > by1) beyond++;
       expect(p.chapter).toBeGreaterThanOrEqual(1);
       expect(p.chapter).toBeLessThanOrEqual(5);
       if (p.until != null) expect(p.until).toBeGreaterThanOrEqual(p.chapter!);
       expect(p.name.trim().length).toBeGreaterThan(1);
       expect(['ogm', 'gtadb']).toContain(p.src);
     }
-    // the places across Leonida beyond the poster are kept too
+    // the places across Leonida beyond Vice City are kept too
     expect(beyond).toBeGreaterThan(150);
   });
 
@@ -120,16 +116,23 @@ describe('in-game places data', () => {
   });
 });
 
-describe('game-to-poster transform', () => {
-  it('lands the matched stations near their poster positions', () => {
-    const t = fitTransform(controlPoints);
+describe('the official map as the frame', () => {
+  it('puts a station in the same place from its game position and from the poster', () => {
+    const toMap = posterToMap(controlPoints);
     const stations = controlPoints.rows.filter((r) => r[5] === 'station');
     let se = 0;
     for (const r of stations) {
-      const [x, y] = t(r[1] as number, r[2] as number);
-      se += (x - (r[3] as number)) ** 2 + (y - (r[4] as number)) ** 2;
+      const [gx, gy] = gameToMap(r[1] as number, r[2] as number);
+      const [px, py] = toMap([r[3] as number, r[4] as number]);
+      se += (gx - px) ** 2 + (gy - py) ** 2;
     }
-    // the poster is a schematic, so a few blocks of error is expected; this guards against a broken fit
-    expect(Math.sqrt(se / stations.length)).toBeLessThan(45);
+    // the spline bends the schematic poster onto the official map; a few units of error is expected
+    expect(Math.sqrt(se / stations.length)).toBeLessThan(8);
+  });
+
+  it('keeps Vice City where the poster has it, near enough', () => {
+    const toMap = posterToMap(controlPoints);
+    const [x, y] = toMap([420, 510]);
+    expect(Math.hypot(x - 420, y - 510)).toBeLessThan(5);
   });
 });
