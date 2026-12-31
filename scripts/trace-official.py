@@ -147,7 +147,10 @@ def clean(rgb, L, red):
     frac = ndimage.mean(lightish, lab, index=idx)
     keep = np.zeros(n + 1, bool)
     keep[1:] = (area < 30000 * 4) & (frac > 0.55)
-    labels = ndimage.binary_dilation(ink | keep[lab] | np.isin(L, [15]) | (shield & ~rail), iterations=2)
+    # The dark edges of the metro lines are not label ink: they help close a letter's outline above,
+    # but masking them would cut every street the lines run along.
+    rail_zone = ndimage.binary_dilation(rail, iterations=2)
+    labels = ndimage.binary_dilation((ink & ~rail_zone) | keep[lab] | np.isin(L, [15]) | (shield & ~rail), iterations=2)
     near_lab = ndimage.distance_transform_edt(~labels) <= 28
     unknown = labels | grid | np.isin(L, DARK + INK) | (near_lab & (L == DEEP))
     ix = ndimage.distance_transform_edt(unknown, return_distances=False, return_indices=True)
@@ -284,7 +287,11 @@ def skeleton_paths(skel):
     return paths
 
 
-def road_network(rgb, C, labels, grid, water):
+def road_network(rgb, C, labels, grid, water, rail):
+    # The metro lines are drawn on top of the streets they run along: paint them out from what is
+    # either side first, so a street under one reads as street (and a line across a block as block).
+    rz = ndimage.binary_dilation(rail, iterations=1).astype(np.uint8)
+    rgb = cv2.inpaint(np.ascontiguousarray(rgb), rz, 3, cv2.INPAINT_TELEA)
     a = rgb.astype(np.int16)
     mx, mn = a.max(-1), a.min(-1)
     G = a[..., 1]
@@ -300,22 +307,32 @@ def road_network(rgb, C, labels, grid, water):
     dt = ndimage.distance_transform_edt(road)
     skel = skeletonize(road)
     paths = skeleton_paths(skel)
-    # drop short spurs and specks
+    # Where streets meet, the centre lines meet in a small cluster of pixels, and each path starts
+    # on its own pixel of it: a junction is the cluster, so streets that meet share it.
+    sk = skel.astype(np.uint8)
+    deg = (cv2.filter2D(sk, -1, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT) - sk) * sk
+    nodes, _ = ndimage.label((sk == 1) & (deg != 2), structure=np.ones((3, 3)))
+    eid = lambda e: int(nodes[e]) if nodes[e] else ('px', e)
     ends = {}
-    for i, p in enumerate(paths):
+    for p in paths:
         for e in (p[0], p[-1]):
-            ends[e] = ends.get(e, 0) + 1
-    out = []
+            ends[eid(e)] = ends.get(eid(e), 0) + 1
+    # Drop short spurs and specks. A street that ends where a label or the grid cut it is not a
+    # spur, however short: it is carried on across the label later (extend_across).
+    cut = ndimage.binary_dilation(labels | grid, iterations=3)
+    out, ids = [], []
     for p in paths:
         n = len(p)
-        dangling = ends.get(p[0], 0) == 1 or ends.get(p[-1], 0) == 1
-        if n < 6 or (dangling and n < 14):
+        loose = [e for e in (p[0], p[-1]) if ends.get(eid(e), 0) == 1]
+        free = [e for e in loose if not cut[e]]
+        if n < 3 or (free and n < 14):
             continue
         arr = np.array(p)
         width = float(np.median(dt[arr[:, 0], arr[:, 1]])) * 2 * STEP / SCALE   # map units
         wfrac = float(white[arr[:, 0], arr[:, 1]].mean())
         out.append((arr[:, ::-1].astype(float), width, wfrac))
-    return out, road
+        ids.append((eid(p[0]), eid(p[-1])))
+    return out, ids, road
 
 
 def bridge_gaps(paths, masked, max_gap=70):
@@ -368,6 +385,173 @@ def bridge_gaps(paths, masked, max_gap=70):
             used.add(a)
             used.add(best[1])
             joins.append((np.array([pa, best[2]]), best[3], best[4]))
+    return joins
+
+
+def extend_across(paths, ids, road, masked, water, max_len=300):
+    """
+    A street that runs into a label carries on straight under it, to the street that carries on
+    at its far side. (Labels as big as "VICE CITY" hide whole blocks.) A street's direction comes
+    from its last stretch; for a stub too short to have one (a street that shows only between a
+    cross street and the label) it is square to the cross street, as in a street grid. A crossing
+    counts when a street end at the far side points straight back, or when the gap is short.
+    """
+    h, w = masked.shape
+    at = lambda x, y: (min(h - 1, max(0, int(round(y)))), min(w - 1, max(0, int(round(x)))))
+    touching = lambda pt: masked[max(0, at(*pt)[0] - 3):at(*pt)[0] + 4, max(0, at(*pt)[1] - 3):at(*pt)[1] + 4].any()
+    # the junction (or loose end) at each end of each street
+    end_id = lambda i, e: ids[i][0 if e == 0 else 1]
+    incident = {}
+    for i in range(len(paths)):
+        for e in (0, -1):
+            incident.setdefault(end_id(i, e), []).append((i, e))
+    degree = lambda i, e: len(incident.get(end_id(i, e), []))
+
+    def tangent(p, from_start, n=12):
+        seg = p[:n] if from_start else p[-n:][::-1]
+        d = seg[-1] - seg[0]
+        L = np.hypot(*d)
+        return d / L if L > 0 else None
+
+    # The main street directions around each place (a street grid has two, square to each other):
+    # the length-weighted angle, folded into a quarter turn, in 96 px cells, smoothed over their neighbours.
+    CELL = 96
+    gh, gw = h // CELL + 1, w // CELL + 1
+    acc = np.zeros((gh, gw, 2))
+    for p, _, _ in paths:
+        if len(p) < 12:
+            continue
+        for k in range(0, len(p) - 6, 6):
+            v = p[k + 6] - p[k]
+            L = np.hypot(*v)
+            if L < 4:
+                continue
+            ang = np.arctan2(v[1], v[0]) * 4      # four-fold: a grid's streets all agree
+            cy, cx = int(p[k][1]) // CELL, int(p[k][0]) // CELL
+            acc[cy, cx] += L * np.array([np.cos(ang), np.sin(ang)])
+    acc = ndimage.uniform_filter(acc, size=(3, 3, 1))
+    strength = np.hypot(acc[..., 0], acc[..., 1])
+    main = np.arctan2(acc[..., 1], acc[..., 0]) / 4
+
+    def snap(d, pt):
+        """
+        A direction turned onto the local street grid, when it is within 20 degrees of it. Where
+        the streets clearly make a grid, one that runs across it (a path through a park, a ramp)
+        is not carried under a label: None.
+        """
+        cy, cx = min(gh - 1, int(pt[1]) // CELL), min(gw - 1, int(pt[0]) // CELL)
+        if strength[cy, cx] < 40:
+            return d
+        a = np.arctan2(d[1], d[0])
+        q = main[cy, cx] + np.round((a - main[cy, cx]) / (np.pi / 2)) * (np.pi / 2)
+        return np.array([np.cos(q), np.sin(q)]) if abs(np.angle(np.exp(1j * (a - q)))) < np.radians(20) else None
+
+    def direction(i, at_start):
+        """Unit direction a street leaves its end in, or None."""
+        p = paths[i][0]
+        seg = p[:14] if at_start else p[-14:][::-1]
+        end = seg[0]
+        d = seg[0] - seg[-1]
+        n = np.hypot(*d)
+        if n >= 6:
+            d = d / n
+            off = np.abs((seg - end) @ np.array([-d[1], d[0]]))
+            return snap(d, end) if off.max() <= 2.5 else None
+        # a stub: square to the longest street at its other end
+        other = p[-1] if at_start else p[0]
+        best = None
+        for j, e in incident.get(end_id(i, -1 if at_start else 0), []):
+            if j == i or len(paths[j][0]) < 12:
+                continue
+            t = tangent(paths[j][0], e == 0)
+            if t is not None and (best is None or len(paths[j][0]) > best[0]):
+                best = (len(paths[j][0]), t)
+        if best is None:
+            return None
+        d = np.array([-best[1][1], best[1][0]])
+        v = end - other
+        if np.hypot(*v) < 1:
+            return None
+        return snap(d if d @ v > 0 else -d, end)
+
+    def street(i):
+        """Interstates and their ramps are not carried under labels: under one they need not run straight."""
+        return paths[i][2] <= 0.5
+
+    # every loose end that touches a label (a crossing can end at any of them); those with a direction can start one
+    targets, ends = [], []
+    for i, (p, _, _) in enumerate(paths):
+        if len(p) < 2:
+            continue
+        # a scrap of street loose at both ends (between the grid and a label, say) is part of a gap, not a street
+        if len(p) < 14 and degree(i, 0) == 1 and degree(i, -1) == 1:
+            continue
+        for at_start in (True, False):
+            e = p[0] if at_start else p[-1]
+            if degree(i, 0 if at_start else -1) != 1 or not touching(e):
+                continue
+            d = direction(i, at_start)
+            targets.append((i, np.asarray(e, float), d))
+            if d is not None and street(i):
+                ends.append((len(targets) - 1, i, np.asarray(e, float), d))
+    from scipy.spatial import cKDTree
+    tree = cKDTree(np.array([t[1] for t in targets])) if targets else None
+    joins, used = [], set()
+    for ti, i, end, d in ends:
+        if ti in used:
+            continue
+        side = np.array([-d[1], d[0]])
+        entered, under, wet = False, 0, 0
+        for t in range(1, max_len):
+            pt = end + d * t
+            if not (0 <= pt[0] < w and 0 <= pt[1] < h):
+                break
+            if masked[at(*pt)]:
+                entered = True
+                under += 1
+                wet += water[at(*pt)]
+                continue
+            if not entered:
+                if t > 6:
+                    break  # it never went under a label
+                continue
+            if wet > under * 0.3 or under < t * 0.5:
+                break
+            # a street end here, on the same line (pointing back, if it has a direction)
+            match = None
+            for b in tree.query_ball_point(pt, 4 + under * 0.04):
+                j, e2, d2 = targets[b]
+                if b == ti or b in used or j == i:
+                    continue
+                if abs((e2 - end) @ side) > 3 + under * 0.04 or (d2 is not None and d @ d2 > -0.8):
+                    continue
+                if match is None or np.hypot(*(e2 - pt)) < np.hypot(*(match[1] - pt)):
+                    match = (b, e2)
+            if match is not None:
+                used.update((ti, match[0]))
+                joins.append((np.array([end, match[1]]), paths[i][1], paths[i][2]))
+                break
+            # the masks go on a little farther (the grid, the rest of the label): keep going
+            if any(masked[at(*(pt + d * s))] for s in range(1, 11)):
+                continue
+            # a long way under a label, only a street that carries straight on at the far side will do
+            if under > 80:
+                side = np.array([-d[1], d[0]])
+                for o in (0, 1, -1, 2, -2, 3, -3):
+                    q = pt + side * o
+                    if sum(road[at(*(q + d * s))] for s in range(0, 9)) >= 7:
+                        used.add(ti)
+                        joins.append((np.array([end, q]), paths[i][1], paths[i][2]))
+                        break
+                break
+            # out the far side: on to the street there (straight on, or a cross street just beyond)
+            for s in range(0, 15):
+                q = pt + d * s
+                if road[at(*q)]:
+                    used.add(ti)
+                    joins.append((np.array([end, q]), paths[i][1], paths[i][2]))
+                    break
+            break
     return joins
 
 
@@ -456,9 +640,12 @@ def main():
     feats['urban'] = polygons(urban, 150, 80, 0.6)
     log('polygons', {k: len(v) for k, v in feats.items()})
     log('roads')
-    paths, roadmask = road_network(rgb, C, labels, grid, water)
+    paths, path_ids, roadmask = road_network(rgb, C, labels, grid, water, rail)
     masked = labels | grid
     joins = bridge_gaps(paths, masked)
+    crossings = extend_across(paths, path_ids, roadmask, masked, water)
+    log('streets carried on under labels', len(crossings))
+    joins += crossings
     roads = {'highway': [], 'major': [], 'minor': []}
     for p, wd, wf in list(paths) + joins:
         line = simplify_line(p, 0.9)

@@ -61,7 +61,8 @@ function waterGrid(land, [[x0, y0], [x1, y1]], cell = 3) {
     },
     /** the nearest water within `radius`, for a marina drawn on the shore */
     waterNear(p, radius) {
-      if (this.isWater(p)) return p;
+      // the middle of its cell, which is water for sure (a point near a cell's edge can be just ashore)
+      if (this.isWater(p)) return [x0 + (Math.floor((p[0] - x0) / cell) + 0.5) * cell, y0 + (Math.floor((p[1] - y0) / cell) + 0.5) * cell];
       let best = null, bd = Infinity;
       const R = Math.ceil(radius / cell);
       const cx = Math.floor((p[0] - x0) / cell), cy = Math.floor((p[1] - y0) / cell);

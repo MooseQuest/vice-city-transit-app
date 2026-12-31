@@ -46,8 +46,18 @@ SHA-256 in `scripts/trace-official.py` and `data/official/georef.json`).
 - Roads are the light lines (bright, or brighter than what is either side of
   them), thinned to centre lines, joined across the small gaps labels and
   the grid leave, smoothed, and sorted by width and colour into
-  interstates (white and wide), main roads and side streets. Railways are
-  the thin dark red lines; only parts of them come through.
+  interstates (white and wide), main roads and side streets. The metro
+  lines are printed over the streets they run along, so they are painted
+  out from what is either side first.
+- A street that runs into a printed label ("VICE CITY", "DOWNTOWN" and the
+  rest hide whole blocks) carries on straight under it to the street that
+  lines up at its far side: a street end pointing back, a street that
+  carries straight on, or (across a short gap) a cross street just beyond.
+  Directions are turned onto the local street grid, so only streets that
+  run with the grid are carried across, and interstates never are. A
+  street hidden by a label from end to end, with nothing lining up either
+  side, cannot be recovered.
+- Railways are the thin dark red lines; only parts of them come through.
 - The result, in map units, is `data/official/basemap.json`. Rerunning the
   script on the same image gives the same file.
 
@@ -66,7 +76,7 @@ SHA-256 in `scripts/trace-official.py` and `data/official/georef.json`).
   (`scripts/roadmatch.mjs`): hidden Markov map matching picks, for points
   along the fitted route, the run of road that follows it most closely,
   with side streets counted double and sharp turns penalized, as buses keep
-  to the main roads. About 77% to 87% of each route runs on traced road;
+  to the main roads. About 81% to 90% of each route runs on traced road;
   the rest keeps the fitted line. The Metro Train, Metro Mule, ferry and
   train lines keep the fitted line.
 - **Stops, district centres and places** stand on walkable ground: a stop

@@ -3,6 +3,22 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-31
+
+### Changed
+- More side streets in Vice City. The official map prints its names
+  ("Vice City", "Downtown", "Vice Beach" and the rest) over whole blocks;
+  a street that runs into one now carries on under it to the street that
+  lines up at its far side. The metro lines printed along streets no
+  longer cut them, and short streets between junctions are kept. About 27%
+  more street length in Downtown, 19% in Vice City, 16% across the state.
+- The bus routes follow the streets a little more closely (81% to 90% of
+  each route on traced road), and four more bridge names show (16).
+- More of the railway comes through the tracing (still too little to run
+  the Amloco along it).
+- 301 stops. On 600 random trips against 1.5.0: none lost; inside Vice City
+  the median trip is unchanged (most within 3%).
+
 ## [1.5.0] - 2026-12-31
 
 ### Added
