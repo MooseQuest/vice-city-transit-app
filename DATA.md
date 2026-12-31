@@ -57,7 +57,21 @@ SHA-256 in `scripts/trace-official.py` and `data/official/georef.json`).
   run with the grid are carried across, and interstates never are. A
   street hidden by a label from end to end, with nothing lining up either
   side, cannot be recovered.
-- Railways are the thin dark red lines; only parts of them come through.
+- Railways are the thin dark red double lines, found by color. The track
+  is lost wherever a label, a road or the grid is printed over it, where it
+  goes into a tunnel (the Lummox hills), and where two tracks part at a
+  shallow switch, and the dark edge of a shore passes for rail here and
+  there. So short pieces that keep to the water's edge are dropped; each
+  loose end is joined to the end that lines up with it across the gap
+  (closely lined up for a tunnel; allowed to bend, or to turn a corner,
+  under a label or a road, where the join is drawn as a smooth curve), else
+  to a line close ahead of it (a branch); two long pieces that run side by
+  side (the airport link through Vice City Central) are joined where they
+  come closest; and pieces still on their own, too short to be a railway,
+  are dropped. The result is one network of about 14,000 units (90 km)
+  with every Amloco station on it. On Rockstar's map the northern loop is
+  not closed east of Moreau, so trains between Grayson and Millport run by
+  Manifest Canyon.
 - The result, in map units, is `data/official/basemap.json`. Rerunning the
   script on the same image gives the same file.
 
@@ -77,8 +91,9 @@ SHA-256 in `scripts/trace-official.py` and `data/official/georef.json`).
   along the fitted route, the run of road that follows it most closely,
   with side streets counted double and sharp turns penalized, as buses keep
   to the main roads. About 81% to 90% of each route runs on traced road;
-  the rest keeps the fitted line. The Metro Train, Metro Mule, ferry and
-  train lines keep the fitted line.
+  the rest keeps the fitted line. The Metro Train, Metro Mule and ferry
+  keep the fitted line; Amloco runs along the railway (see "Leonida beyond
+  Vice City").
 - **Stops, district centres and places** stand on walkable ground: a stop
   that lands on the water or on a scrap of rock moves to the nearest
   sizeable piece of land, and a regional bus stop onto the nearest road a
@@ -242,7 +257,10 @@ map (above):
   Palm Ave (Southwind). The State Loop stops are US-9 (Port Gellhorn) and
   US-35 (Ambrosia). Breakwater Quarry and Grassrivers have no stop in the
   data, so they stand at the quarry and at the one Grassrivers landmark,
-  marked approximate.
+  marked approximate. Each Amloco station beyond Vice City then moves onto
+  the nearest point of the traced railway, within 60 units (the datasets
+  put a station a block or so off its track; Millport's furthest, about
+  43 units).
 - **Towns** (17) at the median of the landmarks gtadb places in each, with
   their county; they are searchable and routable like neighborhoods. A
   town whose middle falls on the water moves to the shore its own stop
@@ -254,10 +272,18 @@ map (above):
   (about 220 m) are left out.
 
 The regional bus legs between towns run along the official map's roads
-where a run of them links two stops (6 of the 16 legs; the traced roads
-have gaps across the state), and straight elsewhere; the Amloco legs run
-straight, since only parts of the railway come through the tracing. They
-are drawn dashed, and the planner keeps their reported travel times.
+where a run of them links two stops (6 of the 8 bus legs; the traced
+roads have gaps across the state), and straight elsewhere. Amloco runs
+along the traced railway the whole way, by the shortest run of track
+from each station to the next (`scripts/roadmatch.mjs`, `lineRoute`): from
+Vice City Central (which stays where the poster puts it, a short way off
+the track) south past Tequesta and west by Bluegrass to Breakwater
+Quarry, up the west coast by Capri and Port Gellhorn to Draper Island and
+Grayson, over the Lummox hills by Moreau and Manifest Canyon to Millport,
+and down by Lake Leonida to Ambrosia and Waning Sands. The poster only
+shows which way the line leaves Vice City, so the stretch inside the
+poster's area is drawn solid and the rest dashed. Nobody has reported the
+trains' actual route, and the planner keeps their reported travel times.
 
 ## Map features
 

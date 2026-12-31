@@ -417,10 +417,14 @@ export class Planner {
       all.push({ id: s.id, m, route: () => (cached ??= this.gridPath(f, p, to)?.path ?? [p, to]) });
     }
     // Nothing in reach (a town out in the country, an island the trace has no bridge to):
-    // the nearest stops on foot, however far, so a trip can still start or end there.
-    if (!all.length) {
-      const far = this.gridSearch(p, FAR_WALK_M);
+    // the nearest stops on foot, however far, so a trip can still start or end there. A stop
+    // far off in a straight line across open country does not stand in for a nearer one by road
+    // (and none farther on foot than that one can beat it, so the search goes no farther).
+    const nearest = all.reduce((m, x) => Math.min(m, x.m), Infinity);
+    if (nearest > maxWalkM) {
+      const far = this.gridSearch(p, Math.min(FAR_WALK_M, nearest));
       if (far) {
+        const have = new Map(all.map((x, i) => [x.id, i]));
         for (const s of this.net.stops) {
           if (!s.pos) continue;
           const t = this.dryCellNear(s.pos, 8);
@@ -428,7 +432,10 @@ export class Planner {
           if (!isFinite(cost)) continue;
           const to = s.pos;
           let cached: Pt[] | undefined;
-          all.push({ id: s.id, m: cost * this.net.walkGrid.cell * this.net.scaleMetersPerUnit * WALK_DETOUR, route: () => (cached ??= this.gridPath(far, p, to)?.path ?? [p, to]) });
+          const w: Walk = { id: s.id, m: cost * this.net.walkGrid.cell * this.net.scaleMetersPerUnit * WALK_DETOUR, route: () => (cached ??= this.gridPath(far, p, to)?.path ?? [p, to]) };
+          const i = have.get(s.id);
+          if (i == null) all.push(w);
+          else if (w.m < all[i].m) all[i] = w;
         }
       }
     }
