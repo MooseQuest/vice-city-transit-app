@@ -392,3 +392,89 @@ export function roadRoute(G, a, b, { near = 30, stretch = 2.2, jump = 45, jumpCo
   for (let i = 1; i < pts.length; i++) len += d2(pts[i - 1], pts[i]);
   return len <= straight * stretch + 40 ? pts : null;
 }
+
+/** The point of the graph's lines nearest `p`, within `within` units: { ei, d (along the edge), pt, dist }, or null. */
+export function nearestOnGraph(G, p, within = Infinity) {
+  let best = null;
+  G.edges.forEach((e, ei) => {
+    if (e.join) return;
+    const cum = e.cum ?? (e.cum = cumulativeOf(e.pts));
+    for (let i = 1; i < e.pts.length; i++) {
+      const [a, b] = [e.pts[i - 1], e.pts[i]];
+      const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+      const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+      const q = [a[0] + t * dx, a[1] + t * dy], dd = d2(p, q);
+      if (dd <= within && (!best || dd < best.dist)) best = { ei, d: cum[i - 1] + t * Math.sqrt(L2), pt: q, dist: dd };
+    }
+  });
+  return best;
+}
+
+function cumulativeOf(pts) {
+  const c = [0];
+  for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + d2(pts[i - 1], pts[i]));
+  return c;
+}
+
+/** The points of an edge between distances d0 and d1 along it (reversed when d1 < d0), ends included. */
+function along(e, d0, d1) {
+  const cum = e.cum ?? (e.cum = cumulativeOf(e.pts));
+  const at = (d) => {
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < d) i++;
+    const seg = cum[i] - cum[i - 1], t = seg ? Math.max(0, Math.min(1, (d - cum[i - 1]) / seg)) : 0;
+    return [i, [e.pts[i - 1][0] + t * (e.pts[i][0] - e.pts[i - 1][0]), e.pts[i - 1][1] + t * (e.pts[i][1] - e.pts[i - 1][1])]];
+  };
+  const [lo, hi] = [Math.min(d0, d1), Math.max(d0, d1)];
+  const [i0, p0] = at(lo), [i1, p1] = at(hi);
+  const out = [p0];
+  for (let i = i0; i < i1; i++) if (cum[i] > lo && cum[i] < hi) out.push(e.pts[i]);
+  out.push(p1);
+  return d1 < d0 ? out.reverse() : out;
+}
+
+/**
+ * The shortest way along a graph's lines (the railway) between two points already on them,
+ * `a` and `b` as nearestOnGraph gives them: the points from a.pt to b.pt, or null.
+ */
+export function lineRoute(G, a, b) {
+  const N = G.nodes.length, S = N, T = N + 1;
+  const ea = G.edges[a.ei], eb = G.edges[b.ei];
+  const extra = new Map(); // node -> [[to, w, pts]]
+  const add = (u, v, w, pts) => (extra.get(u) ?? extra.set(u, []).get(u)).push([v, w, pts]);
+  add(S, ea.a, a.d, () => along(ea, a.d, 0));
+  add(S, ea.b, ea.len - a.d, () => along(ea, a.d, ea.len));
+  add(eb.a, T, b.d, () => along(eb, 0, b.d));
+  add(eb.b, T, eb.len - b.d, () => along(eb, eb.len, b.d));
+  if (a.ei === b.ei) add(S, T, Math.abs(a.d - b.d), () => along(ea, a.d, b.d));
+  const dist = new Map([[S, 0]]), prev = new Map();
+  const heap = new Heap();
+  heap.push(S, 0);
+  while (heap.size) {
+    const [c, u] = heap.pop();
+    if (c > (dist.get(u) ?? Infinity)) continue;
+    if (u === T) break;
+    const relax = (v, w, via) => {
+      const nc = c + w;
+      if (nc >= (dist.get(v) ?? Infinity)) return;
+      dist.set(v, nc);
+      prev.set(v, via);
+      heap.push(v, nc);
+    };
+    for (const [v, w, pts] of extra.get(u) || []) relax(v, w, { u, pts });
+    if (u < N) for (const ei of G.adj[u]) {
+      const e = G.edges[ei];
+      const v = e.a === u ? e.b : e.a;
+      relax(v, e.w, { u, pts: () => (e.a === u ? e.pts : [...e.pts].reverse()) });
+    }
+  }
+  if (!prev.has(T)) return null;
+  const pieces = [];
+  for (let v = T; v !== S; ) { const p = prev.get(v); pieces.push(p.pts()); v = p.u; }
+  const out = [];
+  for (const piece of pieces.reverse()) for (const q of piece) {
+    const last = out[out.length - 1];
+    if (!last || d2(last, q) > 1e-6) out.push(q);
+  }
+  return out;
+}

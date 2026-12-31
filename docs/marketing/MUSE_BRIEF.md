@@ -3,7 +3,8 @@
 Paste everything inside the box below into Muse, then upload the images
 from [`assets/`](assets/) when it asks for creative. Muse runs the posts on
 Threads, Instagram and Facebook; the full plan with every caption is in
-[CAMPAIGN.md](CAMPAIGN.md).
+[CAMPAIGN.md](CAMPAIGN.md). Prompts for posts about later releases are in
+[MUSE_UPDATES.md](MUSE_UPDATES.md).
 
 ```text
 You are running an organic social launch for VCT (Vice City Transit), a free, unofficial, fan-made trip planner for the public transit in the video game Grand Theft Auto VI. Website: https://vicecity.moosequest.app
@@ -66,4 +67,5 @@ Before posting anything, show me the Day 0 posts for all three platforms for app
 | `story-1-late-bus-1080x1920.png` | Stories |
 | `carousel-1-1050-1080x1350.png` ... `carousel-4-cl-1080x1350.png` | Day 1 carousel |
 | `post-2-airport-1080x1350.png` | Day 5 |
+| `post-3-amloco-railway-1080x1350.png` | 1.6.0 update ([MUSE_UPDATES.md](MUSE_UPDATES.md)) |
 | `app-phone-*.png` | Real app screens for Day 3, Day 9, Day 11 |

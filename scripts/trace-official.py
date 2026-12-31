@@ -555,6 +555,226 @@ def extend_across(paths, ids, road, masked, water, max_len=300):
     return joins
 
 
+def rail_network(rail, hidden, water, spur=10, keep_len=280):
+    """
+    The railway as centre lines, in pixels here (x, y), whole across what hides it.
+
+    The thin dark red double lines are found by colour (rail_lines, clean). They are lost where a
+    label, a road or the grid is printed over them, where they go into a tunnel, and where two
+    tracks part at a shallow switch; and the dark edge of a shore passes for rail here and there.
+    So: short pieces that keep to the water's edge go; each loose end is joined to the end that
+    lines up with it across the gap (a smooth bend where the gap is long), else to a line close
+    ahead of it (a branch); pieces that nearly touch are joined; and what is still on its own,
+    too short to be a railway (a shield's outline, a runway's end), goes. A line that a join
+    meets partway along is split there, so that the lines meet end to end.
+    """
+    from scipy.spatial import cKDTree
+    H, W = rail.shape
+    sk = skeletonize(ndimage.binary_closing(rail, iterations=2))
+    near_w = ndimage.distance_transform_edt(~water) <= 3
+    lab, n = ndimage.label(sk, structure=np.ones((3, 3)))
+    idx = np.arange(1, n + 1)
+    size = ndimage.sum(sk, lab, idx)
+    wet = ndimage.mean(near_w, lab, idx)
+    keep = np.zeros(n + 1, bool)
+    keep[1:] = (size >= 15) & ~((size < 80) & (wet > 0.4))
+    sk = keep[lab]
+
+    def graph(sk):
+        paths = skeleton_paths(sk)
+        s8 = sk.astype(np.uint8)
+        deg = (cv2.filter2D(s8, -1, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT) - s8) * s8
+        nodes, _ = ndimage.label((s8 == 1) & (deg != 2), structure=np.ones((3, 3)))
+        eid = lambda e: int(nodes[e]) if nodes[e] else ('px', e)
+        count = {}
+        for p in paths:
+            for e in (p[0], p[-1]):
+                count[eid(e)] = count.get(eid(e), 0) + 1
+        return paths, eid, count
+
+    # short spurs off a line (the rungs a double line leaves, a platform's bump): twice over
+    for _ in range(2):
+        paths, eid, count = graph(sk)
+        for p in paths:
+            loose = [e for e in (p[0], p[-1]) if count.get(eid(e), 0) == 1]
+            if len(loose) == 1 and len(p) < spur:
+                for y, x in p:
+                    if count.get(eid((y, x)), 0) <= 1:
+                        sk[y, x] = False
+        sk = skeletonize(sk)
+    paths, eid, count = graph(sk)
+    arrs = [np.array(p, float)[:, ::-1] for p in paths if len(p) >= 2]
+    paths = [p for p in paths if len(p) >= 2]
+
+    def tangent(a, at_start, n=14):
+        seg = a[:n] if at_start else a[::-1][:n]
+        if len(seg) < 5:
+            return None
+        d = seg[0] - seg[-1]
+        L = np.hypot(*d)
+        return d / L if L > 3 else None
+
+    def cover(a, b):
+        """How much of the straight line a-b is hidden (labels, roads, grid), and how much is water."""
+        L = max(2, int(np.hypot(*(b - a))))
+        t = np.linspace(0, 1, L)[:, None]
+        q = (a[None] + (b - a)[None] * t).round().astype(int)
+        x, y = q[:, 0].clip(0, W - 1), q[:, 1].clip(0, H - 1)
+        return hidden[y, x].mean(), water[y, x].mean()
+
+    def bend(a, da, b, db):
+        """A join from end a to end b (each heading outward): straight when short, else a smooth bend."""
+        L = np.hypot(*(b - a))
+        if L < 20:
+            return np.array([a, b])
+        t = np.linspace(0, 1, max(3, int(L / 6)))[:, None]
+        m0, m1 = da * L * 0.7, -db * L * 0.7
+        return ((2 * t**3 - 3 * t**2 + 1) * a + (t**3 - 2 * t**2 + t) * m0
+                + (-2 * t**3 + 3 * t**2) * b + (t**3 - t**2) * m1)
+
+    ends = []   # (path, point, outward direction)
+    for i, (p, a) in enumerate(zip(paths, arrs)):
+        for at_start, e in ((True, p[0]), (False, p[-1])):
+            if count.get(eid(e), 0) == 1:
+                ends.append((i, a[0] if at_start else a[-1], tangent(a, at_start)))
+    tree = cKDTree(np.array([e[1] for e in ends]))
+    cands = []
+    for k, (i, e, d) in enumerate(ends):
+        if d is None:
+            continue
+        for j in sorted(tree.query_ball_point(e, 260)):
+            if j <= k or ends[j][2] is None:
+                continue
+            i2, e2, d2 = ends[j]
+            if i2 == i and len(paths[i]) < 60:
+                continue
+            v = e2 - e
+            L = np.hypot(*v)
+            if L < 1:
+                continue
+            c1, c2 = d @ v / L, -(d2 @ v) / L           # each end pointing at the other
+            hid, wet = cover(e, e2)
+            if L <= 30:
+                ok = c1 > 0.7 and c2 > 0.7
+            elif L <= 90:
+                ok = c1 > 0.85 and c2 > 0.85 and wet < 0.5
+            elif hid > 0.45 and L <= 220:               # under a label or a road: it may bend there
+                ok = min(c1, c2) > 0.72 and c1 + c2 > 1.65
+            else:                                       # a tunnel: a long way, so lined up closely
+                ok = c1 > 0.95 and c2 > 0.95 and wet < 0.2
+            if ok:
+                cands.append((L * (1 + 3 * (2 - c1 - c2)), k, j))
+                continue
+            # the two ends heading for a corner hidden under a label (the line turns there)
+            den = d[0] * d2[1] - d[1] * d2[0]
+            if abs(den) > 0.3:
+                t1, t2 = (v[0] * d2[1] - v[1] * d2[0]) / den, (v[0] * d[1] - v[1] * d[0]) / den
+                if 5 < t1 < 220 and 5 < t2 < 220 and t1 + t2 < 320:
+                    x = e + d * t1
+                    (h1, w1), (h2, w2) = cover(e, x), cover(x, e2)
+                    if (h1 * t1 + h2 * t2) / (t1 + t2) > 0.6 and max(w1, w2) < 0.3:
+                        cands.append(((t1 + t2) * 1.5, k, j))
+    cands.sort()
+    used, joins, cuts = set(), [], {}
+    for _, k, j in cands:
+        if k in used or j in used:
+            continue
+        used |= {k, j}
+        joins.append(bend(ends[k][1], ends[k][2], ends[j][1], ends[j][2]))
+    # a loose end that runs into another line close ahead of it: a branch meeting the main line
+    pts = np.concatenate(arrs)
+    owner = np.concatenate([np.full(len(a), i) for i, a in enumerate(arrs)])
+    at = np.concatenate([np.arange(len(a)) for a in arrs])
+    ptree = cKDTree(pts)
+    for k, (i, e, d) in enumerate(ends):
+        if k in used or d is None:
+            continue
+        best = None
+        for h in sorted(ptree.query_ball_point(e, 110)):
+            if owner[h] == i:
+                continue
+            v = pts[h] - e
+            L = np.hypot(*v)
+            if L < 1:
+                continue
+            c = d @ v / L
+            if c < 0.72 or (L > 50 and cover(e, pts[h])[0] < 0.5):
+                continue
+            score = L * (1 + 2 * (1 - c))
+            if best is None or score < best[0]:
+                best = (score, h)
+        if best is not None and cover(e, pts[best[1]])[1] < 0.5:
+            h = best[1]
+            joins.append(np.array([e, pts[h]]))
+            cuts.setdefault(int(owner[h]), set()).add(int(at[h]))
+            used.add(k)
+    # Two pieces that run side by side (the airport link beside the main line through a station)
+    # are joined where they come closest, if each is long enough to keep.
+    par = list(range(len(arrs)))
+
+    def find(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+
+    def union(a, b):
+        a, b = find(a), find(b)
+        if a != b:
+            par[a] = b
+    for h, a in enumerate(arrs):
+        for e in (a[0], a[-1]):
+            for g in ptree.query_ball_point(e, 2.5):
+                union(h, int(owner[g]))
+    for jn in joins:
+        union(*[int(owner[ptree.query(e)[1]]) for e in (jn[0], jn[-1])])
+    length = [float(np.hypot(*np.diff(a, axis=0).T).sum()) for a in arrs]
+    for jn in joins:
+        length.append(float(np.hypot(*np.diff(jn, axis=0).T).sum()))
+    while True:
+        total = {}
+        for h in range(len(arrs)):
+            total[find(h)] = total.get(find(h), 0) + length[h]
+        for m, jn in enumerate(joins):
+            c = find(int(owner[ptree.query(jn[0])[1]]))
+            total[c] += length[len(arrs) + m]
+        big = sorted((c for c in total if total[c] >= keep_len), key=lambda c: (-total[c], c))
+        comp = np.array([find(int(o)) for o in owner])
+        joined = False
+        for c in big[1:]:
+            mine = np.flatnonzero(comp == c)
+            others = np.flatnonzero(np.isin(comp, [b for b in big if b != c]))
+            d, g = cKDTree(pts[others]).query(pts[mine], distance_upper_bound=18)
+            if not np.isfinite(d).any():
+                continue
+            k = int(np.argmin(d))
+            h, g = int(mine[k]), int(others[g[k]])
+            joins.append(np.array([pts[h], pts[g]]))
+            length.append(float(d[k]))
+            cuts.setdefault(int(owner[h]), set()).add(int(at[h]))
+            cuts.setdefault(int(owner[g]), set()).add(int(at[g]))
+            union(int(owner[h]), int(owner[g]))
+            joined = True
+            break
+        if not joined:
+            break
+    # split lines where a join meets them partway along
+    out = []
+    for i, a in enumerate(arrs):
+        marks = sorted(c for c in cuts.get(i, ()) if 0 < c < len(a) - 1)
+        lo = 0
+        for c in marks + [len(a) - 1]:
+            if c - lo >= 1:
+                out.append((i, a[lo:c + 1]))
+            lo = c
+    out += [(int(owner[ptree.query(jn[0])[1]]), jn) for jn in joins]
+    # what is still on its own, too short to be a railway, goes
+    total = {}
+    for i, a in out:
+        total[find(i)] = total.get(find(i), 0) + float(np.hypot(*np.diff(a, axis=0).T).sum())
+    return [a for i, a in out if total[find(i)] >= keep_len]
+
+
 def simplify_line(p, eps):
     """Smooth out the skeleton's pixel steps (a Gaussian over a few pixels, ends kept), then simplify."""
     if len(p) > 4:
@@ -652,14 +872,13 @@ def main():
         if len(line) >= 2:
             roads[road_class(wd, wf)].append(line)
     log('roads', {k: len(v) for k, v in roads.items()}, 'joins', len(joins))
-    rail_m = ndimage.binary_closing(rail, iterations=2) & ~labels
-    rpaths = skeleton_paths(skeletonize(rail_m))
+    log('railway')
+    hidden = ndimage.binary_dilation(labels, iterations=4) | grid | roadmask
     rails = []
-    for p in rpaths:
-        if len(p) >= 10:
-            line = simplify_line(np.array(p)[:, ::-1].astype(float), 0.6)
-            if len(line) >= 2:
-                rails.append(line)
+    for p in rail_network(rail, hidden, water):
+        line = simplify_line(p, 0.6)
+        if len(line) >= 2:
+            rails.append(line)
     log('rail paths', len(rails))
     out = {
         '_comment': 'Traced by scripts/trace-official.py from the official Leonida map. Map units: 1 unit = 5.1 image px, unit (0, 0) = image px (6438, 6175). Polygons are {outer, holes}; lines are point lists. Do not edit by hand.',

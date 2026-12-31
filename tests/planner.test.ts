@@ -207,6 +207,15 @@ describe('multimodal trips', () => {
     expect(it.lineIds[0]).toBe('SL');
   });
 
+  it('starts out in the country from the nearest stops by road, not one far off across open land', () => {
+    // Gellhorn Raceway: nothing within a walk, Port Gellhorn's stops about 1.7 km off by road,
+    // and the Breakwater Quarry station much farther, though in a straight line over land
+    const place = net.places.find((x) => x.name.startsWith('Gellhorn Raceway: Full'))!;
+    const access = planner.accessStops({ kind: 'place', id: place.id, name: place.name, pos: place.at }, 1500);
+    expect(access[0].id).toBe('rb-port-gellhorn');
+    expect(access[0].m).toBeLessThan(2500);
+  });
+
   it('leaves out empty steps and keeps every walk on dry ground', () => {
     const ends = [stop('rb-hamlet'), stop('st-grayson'), stop('rb-southwind'), district('dalton-island'), district('vcia'), district('peacock-bay'), place('ogm-pay-n-spray-008'), place('ogm-landmark-007')];
     for (const a of ends) for (const b of ends) {

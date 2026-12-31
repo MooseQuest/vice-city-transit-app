@@ -3,6 +3,30 @@
 All notable changes to VCT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-31
+
+### Added
+- The whole railway, traced from the official map: one network of about
+  90 km across Leonida, carried across the labels, roads and tunnels that
+  hide it, where 1.5 had only scattered pieces of it.
+
+### Changed
+- The Amloco runs along the railway: from Vice City Central south past
+  Tequesta and west by Bluegrass to Breakwater Quarry, up the west coast by
+  Capri and Port Gellhorn to Draper Island and Grayson, over the Lummox
+  hills by Moreau to Millport, and down by Lake Leonida to Ambrosia and
+  Waning Sands. Its stations beyond Vice City stand on the track, and trip
+  steps on it are drawn the same way. Travel times are unchanged.
+- Opening a line that leaves Vice City (Amloco, State Loop, Keys Loop)
+  shows the whole line across the state.
+
+### Fixed
+- A trip from far out in the country (Gellhorn Raceway, say) no longer
+  starts with a long walk across open land to a distant station when a
+  stop is a much shorter walk by road.
+- On 600 random trips against 1.5.1: none lost, 74 faster, 22 slower (most
+  within 5%); inside Vice City unchanged.
+
 ## [1.5.1] - 2026-12-31
 
 ### Changed

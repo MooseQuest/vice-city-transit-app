@@ -1136,7 +1136,11 @@ class MapController {
     const itin = s.selected != null ? s.results[s.selected] : null;
     if (s.optionsOnMap && s.results.length) s.results.forEach((it) => it.legs.forEach((l) => pts.push(...l.path)));
     else if (itin) itin.legs.forEach((l) => pts.push(...l.path));
-    else if (s.highlightLine) pts.push(...(lineById.get(s.highlightLine)?.path || []));
+    else if (s.highlightLine) {
+      // the whole line, out across Leonida too for one that leaves Vice City
+      const line = lineById.get(s.highlightLine);
+      pts.push(...(line?.path || []), ...(line?.offPath || []));
+    }
     else {
       if (s.from?.pos) pts.push(s.from.pos);
       if (s.to?.pos) pts.push(s.to.pos);

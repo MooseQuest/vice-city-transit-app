@@ -66,6 +66,60 @@ describe('the traced official map', () => {
     }
   });
 
+  it('traces the railway as one network, and Amloco runs along it', () => {
+    // rail lines meet end to end: most of the railway's length is one connected piece
+    const lines = official.rail;
+    const len = (l: Pt[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+    const par = lines.map((_, i) => i);
+    const find = (a: number): number => (par[a] === a ? a : (par[a] = find(par[a])));
+    const key = (p: Pt) => `${Math.round(p[0])},${Math.round(p[1])}`;
+    const at = new Map<string, number[]>();
+    lines.forEach((l, i) => {
+      for (const e of [l[0], l[l.length - 1]]) for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
+        const k = key([e[0] + dx, e[1] + dy]);
+        for (const j of at.get(k) || []) {
+          const f = [lines[j][0], lines[j][lines[j].length - 1]];
+          if (f.some((q) => Math.hypot(q[0] - e[0], q[1] - e[1]) < 1.5)) par[find(i)] = find(j);
+        }
+      }
+      for (const e of [l[0], l[l.length - 1]]) (at.get(key(e)) ?? at.set(key(e), []).get(key(e))!).push(i);
+    });
+    const total = new Map<number, number>();
+    lines.forEach((l, i) => total.set(find(i), (total.get(find(i)) || 0) + len(l)));
+    const all = [...total.values()].reduce((a, b) => a + b, 0);
+    expect(Math.max(...total.values()) / all).toBeGreaterThan(0.85);
+    // distance to the nearest rail line, through a 10-unit grid of the segments
+    const grid = new Map<string, [Pt, Pt][]>();
+    for (const l of lines) for (let i = 1; i < l.length; i++) {
+      const [a, c] = [l[i - 1], l[i]];
+      for (let x = Math.floor(Math.min(a[0], c[0]) / 10); x <= Math.floor(Math.max(a[0], c[0]) / 10); x++)
+        for (let y = Math.floor(Math.min(a[1], c[1]) / 10); y <= Math.floor(Math.max(a[1], c[1]) / 10); y++) (grid.get(`${x},${y}`) ?? grid.set(`${x},${y}`, []).get(`${x},${y}`)!).push([a, c]);
+    }
+    const toRail = (p: Pt) => {
+      let best = Infinity;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const seg of grid.get(`${Math.floor(p[0] / 10) + dx},${Math.floor(p[1] / 10) + dy}`) || [])
+        best = Math.min(best, project(seg, cumulative(seg), p).dist);
+      return best;
+    };
+    const amloco = net.lines.find((l) => l.id === 'AMLOCO')!;
+    for (const id of amloco.stopIds) {
+      const s = net.stops.find((x) => x.id === id)!;
+      if (s.offmap) expect(toRail(s.pos!), `${id} on the track`).toBeLessThan(0.6);
+    }
+    // nearly all of the route keeps to the track (the rest: from Vice City Central to it)
+    const route = [...amloco.path, ...amloco.offPath!];
+    let on = 0, n = 0;
+    for (let i = 1; i < route.length; i++) {
+      const [a, c] = [route[i - 1], route[i]];
+      const steps = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 2));
+      for (let k = 0; k < steps; k++) {
+        n++;
+        if (toRail([a[0] + ((c[0] - a[0]) * k) / steps, a[1] + ((c[1] - a[1]) * k) / steps]) < 1.5) on++;
+      }
+    }
+    expect(on / n).toBeGreaterThan(0.95);
+  });
+
   const tiles = 'public/basemap';
   it.skipIf(!existsSync(`${tiles}/coarse.json`))('cuts the trace into tiles that cover the state (npm run data)', () => {
     const meta = b.official;

@@ -14,6 +14,7 @@ export const POSTER = {
   label: '#1D1A18',
   halo: '#E6DED6',
   ink: '#1D1A18',
+  rail: '#9C8478',
 };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -21,9 +22,11 @@ const f = (n) => Math.round(n * 100) / 100;
 
 /**
  * @param {any} net network.json
- * @param {{ view:[number,number,number,number], width:number, height:number, base:any, focusLine?:string|null, labelStops?:boolean, labelDistricts?:boolean, dimOthers?:boolean, lineWidth?:number }} o
+ * @param {{ view:[number,number,number,number], width:number, height:number, base:any, focusLine?:string|null, labelStops?:boolean, labelDistricts?:boolean, dimOthers?:boolean, lineWidth?:number, railway?:boolean, offPath?:boolean, stopSize?:number, stopLabelSize?:number }} o
  *   view = [x0, y0, x1, y1] in map units; width/height in px (or pt) of the output;
- *   base = the traced official map's whole-state copy (public/basemap/coarse.json).
+ *   base = the traced official map's whole-state copy (public/basemap/coarse.json);
+ *   railway = draw the traced railway; offPath = draw the focus line beyond Vice City too (dashed);
+ *   stopSize, stopLabelSize = the focus line's stop markers and names, in px (else they scale with the view).
  */
 export function posterMapSvg(net, o) {
   const [x0, y0, x1, y1] = o.view;
@@ -58,6 +61,11 @@ export function posterMapSvg(net, o) {
   for (const c of corridors) out.push(`<polyline points="${pts(c)}" stroke="${POSTER.roadCasing}" stroke-width="${f(rw + 1.6)}"/>`);
   for (const c of corridors) out.push(`<polyline points="${pts(c)}" stroke="${POSTER.road}" stroke-width="${f(rw)}"/>`);
   out.push(`</g>`);
+  if (o.railway && o.base.rail) {
+    out.push(`<g fill="none" stroke="${POSTER.rail}" stroke-width="${f(Math.max(1, k * 0.7))}" stroke-linecap="round" stroke-linejoin="round">`);
+    for (const r of o.base.rail.map(unflat).filter(inView)) out.push(`<polyline points="${pts(r)}"/>`);
+    out.push(`</g>`);
+  }
   // lines
   const focus = o.focusLine ? net.lines.find((l) => l.id === o.focusLine) : null;
   const drawn = net.lines.filter((l) => l.mode !== 'regional' || (focus && focus.id === l.id));
@@ -70,6 +78,11 @@ export function posterMapSvg(net, o) {
     const w = focus ? lw * 0.55 : lw;
     out.push(`<polyline points="${pts(p)}" stroke="${POSTER.land}" stroke-width="${f(w + 2)}" opacity="${op}"/>`);
     out.push(`<polyline points="${pts(p)}" stroke="${l.color}" stroke-width="${f(w)}" opacity="${op}"${l.mode === 'ferry' ? ` stroke-dasharray="${f(w * 2)} ${f(w * 1.6)}"` : ''}/>`);
+  }
+  if (focus && o.offPath && focus.offPath) {
+    const p = focus.offPath;
+    out.push(`<polyline points="${pts(p)}" stroke="#FFFFFF" stroke-width="${f(lw * 1.2 + 3)}"/>`);
+    out.push(`<polyline points="${pts(p)}" stroke="${focus.color}" stroke-width="${f(lw * 1.2)}" stroke-dasharray="${f(lw * 2.4)} ${f(lw * 1.6)}"/>`);
   }
   if (focus) {
     const p = focus.path;
@@ -90,8 +103,8 @@ export function posterMapSvg(net, o) {
   // stops of the focus line, with labels
   if (focus) {
     const stopById = new Map(net.stops.map((s) => [s.id, s]));
-    const r = Math.max(3, Math.min(6.5, k * 1.5));
-    const fs = Math.max(6.5, Math.min(11, k * 2.6));
+    const r = o.stopSize ?? Math.max(3, Math.min(6.5, k * 1.5));
+    const fs = o.stopLabelSize ?? Math.max(6.5, Math.min(11, k * 2.6));
     const boxes = [];
     out.push(`<g>`);
     const seen = new Set();

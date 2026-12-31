@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { cumulative, project, pointAt, dist, intersections, offsetPolyline } from '../src/shared/geo.js';
 import { gameToMap, georef, posterToMap } from './official.mjs';
 import { bbox, clipLine, clipRing, flat, rasterize, simplifyLine, simplifyPolygons } from './basemap.mjs';
-import { matchPath, roadGraph, roadRoute } from './roadmatch.mjs';
+import { lineRoute, matchPath, nearestOnGraph, roadGraph, roadRoute } from './roadmatch.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -369,23 +369,25 @@ function overlap(a, b) {
   }
   return n;
 }
-const drawable = outLines.filter((l) => l.mode !== 'regional');
 const slotOrder = [0, 1, -1, 2, -2, 3, -3, 4, -4];
-const conflicts = new Map(drawable.map((l) => [l.id, new Set()]));
-for (let i = 0; i < drawable.length; i++) {
-  for (let j = i + 1; j < drawable.length; j++) {
-    if (overlap(drawable[i], drawable[j]) > 18) {
-      conflicts.get(drawable[i].id).add(drawable[j].id);
-      conflicts.get(drawable[j].id).add(drawable[i].id);
+{
+  const drawable = outLines.filter((l) => l.mode !== 'regional');
+  const conflicts = new Map(drawable.map((l) => [l.id, new Set()]));
+  for (let i = 0; i < drawable.length; i++) {
+    for (let j = i + 1; j < drawable.length; j++) {
+      if (overlap(drawable[i], drawable[j]) > 18) {
+        conflicts.get(drawable[i].id).add(drawable[j].id);
+        conflicts.get(drawable[j].id).add(drawable[i].id);
+      }
     }
   }
+  const slots = new Map();
+  for (const l of [...drawable].sort((a, b) => conflicts.get(b.id).size - conflicts.get(a.id).size)) {
+    const used = new Set([...conflicts.get(l.id)].map((id) => slots.get(id)).filter((x) => x != null));
+    slots.set(l.id, slotOrder.find((s) => !used.has(s)) ?? 0);
+  }
+  for (const l of outLines) l.slot = slots.get(l.id) ?? 0;
 }
-const slots = new Map();
-for (const l of [...drawable].sort((a, b) => conflicts.get(b.id).size - conflicts.get(a.id).size)) {
-  const used = new Set([...conflicts.get(l.id)].map((id) => slots.get(id)).filter((x) => x != null));
-  slots.set(l.id, slotOrder.find((s) => !used.has(s)) ?? 0);
-}
-for (const l of outLines) l.slot = slots.get(l.id) ?? 0;
 
 // ------------------------------------------------------- walkability grid
 // A coarse raster (GRID units per cell) of where a rider can walk, across all
@@ -808,6 +810,17 @@ for (const s of stops.values()) {
   const q = ashore(s.pos, s.offmap ? 45 : 25, false, others);
   if (q && q !== s.pos) { s.pos = [round(q[0]), round(q[1])]; movedAshore++; }
 }
+// The railway traced from the official map runs whole across the state (scripts/trace-official.py):
+// the train stations beyond Vice City stand on it, where the datasets put them a block or so off it.
+const railway = roadGraph(official.rail, { snap: 1.4, bridge: 2.5 });
+let onTrack = 0;
+for (const s of stops.values()) {
+  if (!s.offmap || s.kind !== 'station' || !s.pos) continue;
+  const r = nearestOnGraph(railway, s.pos, 60);
+  if (!r) continue;
+  if (r.dist > 0.5) onTrack++;
+  s.pos = [round(r.pt[0]), round(r.pt[1])];
+}
 // towns join the districts after the stops are named, so no Vice City stop is renamed after one
 const towns = region.towns.map((t) => {
   // the middle of town where it is on land; out in the water, the nearest shore its own stop stands on
@@ -833,10 +846,38 @@ const districtFor = (pos) => {
 for (const s of stops.values()) if (s.offmap && s.pos) s.district = districtFor(s.pos);
 // Lines that leave Vice City: from where the traced path ends, through their
 // off-map stations (and back again for a loop): regional buses along the
-// official map's roads where a run of them links two stops, trains and the
-// rest straight. Drawn dashed: nobody has reported the
-// actual route between towns.
-let legsRouted = 0, legsAll = 0;
+// official map's roads where a run of them links two stops, else straight.
+// Drawn dashed: nobody has reported the actual route between towns.
+// Trains run along the railway the whole way from their Vice City station
+// (the poster draws only which way the line leaves): the stretch inside the
+// area the poster shows is the line's path, the rest its legs.
+let legsRouted = 0, legsAll = 0, railLegs = 0;
+const railRouted = new Set();
+function railLine(l, def) {
+  const first = stops.get(l.stopIds[0]);
+  const at = [first.pos, ...l.stopIds.slice(1).map((id) => stops.get(id).pos)];
+  const on = at.map((p) => nearestOnGraph(railway, p, 60));
+  if (on.some((x) => !x)) return false;
+  const legs = [];
+  for (let i = 1; i < at.length; i++) {
+    const r = lineRoute(railway, on[i - 1], on[i]);
+    if (!r) return false;
+    const leg = [at[i - 1], ...r, at[i]].filter((p, k, a) => !k || dist(p, a[k - 1]) > 0.05);
+    legs.push(simplifyLine(leg, 0.4).map(rd));
+  }
+  if (def.loop) return false;
+  // the first leg: inside Vice City it is the path, from where it leaves on a leg
+  const lead = legs[0];
+  let k = 1;
+  while (k < lead.length - 1 && inRing(lead[k], viceCity)) k++;
+  l.path = lead.slice(0, k + 1);
+  l.offLegs = [lead.slice(k), ...legs.slice(1)];
+  l.offPath = l.offLegs.flatMap((leg, i) => (i ? leg.slice(1) : leg));
+  legsAll += legs.length;
+  railLegs += legs.length;
+  railRouted.add(l);
+  return true;
+}
 for (const l of outLines) {
   const def = other.lines.find((x) => x.id === l.id);
   const off = def?.stations.filter((st) => st.offmap) || [];
@@ -847,9 +888,9 @@ for (const l of outLines) {
   };
   const pts = off.map(posOf).filter(Boolean);
   if (pts.length !== off.length) throw new Error(`${l.id}: an off-map station has no position in data/region/region.json`);
+  if (l.mode === 'rail' && railLine(l, def)) continue;
   const end = l.path[l.path.length - 1];
   const stopsOn = [end, ...pts, ...(def.loop ? [end] : [])];
-  // the trace has only fragments of the railway, too few to follow: train legs stay straight
   const G = l.mode === 'rail' ? null : roads;
   l.offLegs = stopsOn.slice(1).map((b, i) => {
     const a = stopsOn[i];
@@ -860,7 +901,12 @@ for (const l of outLines) {
   });
   l.offPath = l.offLegs.flatMap((leg, i) => (i ? leg.slice(1) : leg));
 }
-console.log(`Leonida: ${[...stops.values()].filter((s) => s.offmap && s.pos).length} off-map stops placed (${snapped} bus stops moved onto a road; ${movedAshore} stops moved ashore), ${towns.length} towns, ${outLines.filter((l) => l.offPath).length} lines drawn beyond Vice City (${legsRouted} of ${legsAll} legs along roads)`);
+// a train now on the railway runs beside other lines than before: the first slot none of them uses
+for (const l of railRouted) {
+  const used = new Set(outLines.filter((o) => o !== l && o.mode !== 'regional' && overlap(l, o) > 18).map((o) => o.slot));
+  l.slot = slotOrder.find((s) => !used.has(s)) ?? 0;
+}
+console.log(`Leonida: ${[...stops.values()].filter((s) => s.offmap && s.pos).length} off-map stops placed (${snapped} bus stops moved onto a road, ${onTrack} stations onto the railway; ${movedAshore} stops moved ashore), ${towns.length} towns, ${outLines.filter((l) => l.offPath).length} lines drawn beyond Vice City (${legsRouted} of ${legsAll - railLegs} bus legs along roads, ${railLegs} train legs along the railway)`);
 
 // ------------------------------------------------------------ basemap tiles
 // The traced official map is too much to draw (or download) at once. Close in,
