@@ -19,3 +19,6 @@ public/basemap/
 public/tiles/
 .cache/
 __pycache__/
+
+# vault-kit manifest: kept on disk, never committed in a public repo
+.vault.toml
